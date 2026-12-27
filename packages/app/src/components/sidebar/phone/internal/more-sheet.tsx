@@ -1,3 +1,4 @@
+import { PressFeedback } from "@/components/ui/press-feedback";
 import type { PhoneShortcut } from "@/sidebar-nav/phone-shortcuts";
 import { ShortcutRows } from "./shortcut-rows";
 import { menuSymbol } from "@/components/ui/menu-symbol";
@@ -112,7 +113,11 @@ export function PhoneMoreSheet({
         accessibilityLabel={t("sidebar.actions.more")}
         testID="sidebar-more"
       >
-        <ThemedEllipsis size={glyphSize} uniProps={foregroundIconColorMapping} />
+        {({ pressed }) => (
+          <PressFeedback pressed={pressed}>
+            <ThemedEllipsis size={glyphSize} uniProps={foregroundIconColorMapping} />
+          </PressFeedback>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent
         sheetTitle={t("sidebar.actions.more")}

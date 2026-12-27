@@ -131,7 +131,7 @@ function ExplorerFrameBase({
           panelStyle={[{ backgroundColor: surfaceColor }, overlayPadding]}
         >
           <ResizableDockFrame
-            docked={!overlay}
+            docked={!overlay && (!isIPad || dockOpen)}
             resize={explorerResize}
             resizeHandleTestID="workspace-explorer-sidebar-resize-handle"
             divider={dockOpen}

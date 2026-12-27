@@ -45,7 +45,7 @@ class FakeBackPress implements BackPressSource {
   }
 }
 
-function setup() {
+function setup(reopenAfterProgrammaticDismiss = false) {
   const sheet = new FakeBottomSheet();
   const backPress = new FakeBackPress();
   let closeCount = 0;
@@ -54,6 +54,7 @@ function setup() {
       closeCount += 1;
     },
     backPress,
+    reopenAfterProgrammaticDismiss,
   });
   return {
     sheet,
@@ -86,6 +87,24 @@ describe("bottom sheet visibility tracker", () => {
 
     tracker.syncDesired({ visible: false });
     expect(sheet.events).toEqual([{ type: "present" }, { type: "dismiss" }]);
+  });
+
+  it("reopens after the previous programmatic dismiss settles on iOS", () => {
+    const context = setup(true);
+    openSheet(context);
+    const { sheet, tracker, closeCount } = context;
+
+    tracker.syncDesired({ visible: false });
+    tracker.syncDesired({ visible: true });
+    expect(sheet.events).toEqual([{ type: "present" }, { type: "dismiss" }]);
+    expect(tracker.handleSheetDismiss()).toBe(false);
+
+    expect(sheet.events).toEqual([{ type: "present" }, { type: "dismiss" }, { type: "present" }]);
+    expect(closeCount()).toBe(0);
+    tracker.handleSheetIndexChange(0);
+    tracker.syncDesired({ visible: false });
+    expect(tracker.handleSheetDismiss()).toBe(true);
+    expect(closeCount()).toBe(0);
   });
 
   it("dismisses again when a sheet hidden while opening finishes opening anyway", () => {

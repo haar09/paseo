@@ -984,8 +984,7 @@ function AdaptiveModalSheetPresentation({
   });
   const modalLayer = useGlobalOverlayLayer("modal", dialog.present);
   const handleDismiss = useCallback(() => {
-    handleSheetDismiss();
-    onSheetDismissed();
+    if (handleSheetDismiss()) onSheetDismissed();
   }, [handleSheetDismiss, onSheetDismissed]);
 
   const hasFixedDesktopHeight = isFixedDesktopHeight(desktopHeight);

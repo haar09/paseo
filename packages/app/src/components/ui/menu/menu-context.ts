@@ -34,6 +34,11 @@ export interface MenuContextValue {
   setOpen: (open: boolean) => void;
   /** Runs an item's action, closing the menu first when the item asks for it. */
   selectItem: (onSelect: (() => void) | undefined, closeOnSelect: boolean) => void;
+  /** Registers a surface that can report when its native host has gone away. */
+  registerDismissal: () => () => void;
+  completeDismissal: () => void;
+  /** A committed selection keeps the surface closing even if its owner requests a reopen. */
+  selectionClosing: boolean;
   triggerRef: React.RefObject<View | null>;
   /** Point anchor for menus opened from a gesture rather than a trigger box. */
   anchorRect: Rect | null;
@@ -133,28 +138,52 @@ export function useMenuState({
     [setIsOpenState],
   );
 
+  const dismissalObservers = useRef(0);
+  const pendingSelection = useRef<(() => void) | null>(null);
+  const [selectionClosing, setSelectionClosing] = useState(false);
+  const completeDismissal = useCallback(() => {
+    const action = pendingSelection.current;
+    pendingSelection.current = null;
+    setSelectionClosing(false);
+    action?.();
+  }, []);
+  const registerDismissal = useCallback(() => {
+    dismissalObservers.current += 1;
+    return () => {
+      dismissalObservers.current -= 1;
+      if (dismissalObservers.current !== 0 || !pendingSelection.current) return;
+      // A route or panel can remove the host before its native dismissal callback arrives.
+      const action = pendingSelection.current;
+      pendingSelection.current = null;
+      setSelectionClosing(false);
+      setTimeout(action, IOS_TEARDOWN_GRACE_MS);
+    };
+  }, []);
+
   const selectItem = useCallback(
     (onSelect: (() => void) | undefined, closeOnSelect: boolean) => {
+      if (Platform.OS === "ios" && (!isOpen || pendingSelection.current)) return;
       if (!closeOnSelect) {
         onSelect?.();
         return;
       }
 
-      setOpen(false);
-      if (!onSelect) return;
-
-      if (Platform.OS === "ios") {
-        // Native presenters such as PHPicker can hang if launched while UIKit is still
-        // tearing down the surface this menu was drawn in. The wait is timed rather than
-        // driven by the surface's own dismissal callback: both surfaces unmount as soon as
-        // the menu closes, so any such callback is racing its own removal and usually loses.
-        setTimeout(onSelect, IOS_TEARDOWN_GRACE_MS);
+      if (Platform.OS === "ios" && onSelect) {
+        // Queue before closing, since closing can remove the owning panel synchronously.
+        if (dismissalObservers.current > 0) {
+          pendingSelection.current = onSelect;
+          setSelectionClosing(true);
+        } else {
+          setTimeout(onSelect, IOS_TEARDOWN_GRACE_MS);
+        }
+        setOpen(false);
         return;
       }
 
-      onSelect();
+      setOpen(false);
+      onSelect?.();
     },
-    [setOpen],
+    [isOpen, setOpen],
   );
 
   const openSub = useCallback((sub: { id: string; depth: number }) => {
@@ -180,6 +209,9 @@ export function useMenuState({
       open: isOpen,
       setOpen,
       selectItem,
+      registerDismissal,
+      completeDismissal,
+      selectionClosing,
       triggerRef,
       anchorRect,
       setAnchorRect,
@@ -194,6 +226,9 @@ export function useMenuState({
       isOpen,
       setOpen,
       selectItem,
+      registerDismissal,
+      completeDismissal,
+      selectionClosing,
       anchorRect,
       presentation,
       path,

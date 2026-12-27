@@ -29,6 +29,8 @@ import { withUnistyles } from "react-native-unistyles";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { Button } from "@/components/ui/button";
 import { useRetainedPanelActive } from "@/components/retained-panel";
+import { useSystemReducedMotion } from "@/hooks/use-system-reduced-motion";
+import { isIOS } from "@/constants/platform";
 import { useNativeSplashHold } from "@/native-splash";
 import { useTranslation } from "react-i18next";
 import type { StreamItem } from "@/types/stream";
@@ -221,6 +223,7 @@ function NativeStreamViewport(
     afterPaint,
   } = props;
   const isActive = useRetainedPanelActive();
+  const reduceMotion = useSystemReducedMotion();
   const centerLayout = useCenterRegionLayout();
   const estimatedListSize = useMemo(
     () => computeEstimatedNativeListSize(centerLayout),
@@ -400,6 +403,7 @@ function NativeStreamViewport(
         animated:
           animated &&
           shouldAnimateNativeScrollToBottom({
+            reduceMotion: isIOS && reduceMotion,
             distanceFromEnd: distanceFromEnd(metrics),
             viewportHeight: metrics.viewportHeight,
             drawDistance: NATIVE_STREAM_DRAW_DISTANCE,
@@ -409,7 +413,7 @@ function NativeStreamViewport(
       streamViewportMetricsRef.current = { ...metrics, offsetY: endOffsetY };
       onNearBottomChange(true);
     },
-    [onNearBottomChange],
+    [onNearBottomChange, reduceMotion],
   );
 
   const bottomAnchorController = useBottomAnchorController({

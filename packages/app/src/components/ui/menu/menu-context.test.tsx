@@ -39,6 +39,65 @@ describe("useMenuState selectItem on iOS", () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
+  it("waits for the registered surface to finish and commits only one selection", () => {
+    const onSelect = vi.fn();
+    const repeatedSelect = vi.fn();
+    const { result } = renderHook(() => useMenuState({ defaultOpen: true }));
+    const unregister = result.current.registerDismissal();
+    const select = result.current.selectItem;
+
+    act(() => {
+      select(onSelect, true);
+      select(repeatedSelect, true);
+      vi.advanceTimersByTime(IOS_TEARDOWN_GRACE_MS * 2);
+    });
+    expect(result.current.open).toBe(false);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    act(() => {
+      result.current.completeDismissal();
+      unregister();
+      result.current.completeDismissal();
+      vi.runOnlyPendingTimers();
+    });
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(repeatedSelect).not.toHaveBeenCalled();
+  });
+
+  it("holds the selection exit through a controlled reopen until dismissal completes", () => {
+    const onSelect = vi.fn();
+    const { result, rerender } = renderHook(({ open }) => useMenuState({ open }), {
+      initialProps: { open: true },
+    });
+    const unregister = result.current.registerDismissal();
+
+    act(() => result.current.selectItem(onSelect, true));
+    rerender({ open: false });
+    rerender({ open: true });
+    expect(result.current.open).toBe(true);
+    expect(result.current.selectionClosing).toBe(true);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    act(() => result.current.completeDismissal());
+    expect(result.current.selectionClosing).toBe(false);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    unregister();
+  });
+
+  it("keeps a selection when the owning panel removes the surface during its exit", () => {
+    const onSelect = vi.fn();
+    const { result, unmount } = renderHook(() => useMenuState({ defaultOpen: true }));
+    const unregister = result.current.registerDismissal();
+
+    act(() => result.current.selectItem(onSelect, true));
+    unregister();
+    unmount();
+    expect(onSelect).not.toHaveBeenCalled();
+
+    act(() => vi.advanceTimersByTime(IOS_TEARDOWN_GRACE_MS));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves the menu open for an item that does not close it", () => {
     const onSelect = vi.fn();
     const { result } = renderHook(() => useMenuState({ defaultOpen: true }));

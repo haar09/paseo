@@ -44,6 +44,8 @@ import {
   type WorkspaceTabLaunchItem,
 } from "@/workspace-tabs/launcher";
 
+import { PressFeedback, usePressFeedback } from "@/components/ui/press-feedback";
+
 const ThemedPlus = withUnistyles(Plus);
 const ThemedPencil = withUnistyles(Pencil);
 const mutedColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
@@ -181,8 +183,10 @@ function NewTabRow({
   onPress: () => void;
   testID: string;
 }) {
-  return (
+  const { pressed, ...pressFeedback } = usePressFeedback();
+  const row = (
     <Pressable
+      {...pressFeedback}
       accessibilityRole="button"
       accessibilityLabel={label}
       dataSet={ROW_DATA_SET}
@@ -199,6 +203,7 @@ function NewTabRow({
       {trailing}
     </Pressable>
   );
+  return <PressFeedback pressed={pressed && !disabled}>{row}</PressFeedback>;
 }
 
 function LauncherRow({ item }: { item: WorkspaceTabLaunchItem }) {

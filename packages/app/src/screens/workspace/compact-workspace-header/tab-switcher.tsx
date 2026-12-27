@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import SquarePen from "lucide-react-native/icons/square-pen";
 import SquareTerminal from "lucide-react-native/icons/square-terminal";
 import { StyleSheet } from "react-native-unistyles";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { useKeyedState } from "@/hooks/use-keyed-state";
 import { Button } from "@/components/ui/button";
 import { PillGroup, PillSurface } from "@/components/ui/pill-surface";
@@ -30,6 +31,9 @@ import {
   type WorkspaceTabMenuLabels,
 } from "@/screens/workspace/workspace-tab-menu";
 import type { WorkspaceTabDescriptor } from "@/screens/workspace/workspace-tabs-types";
+
+import { PressFeedback } from "@/components/ui/press-feedback";
+import { workspaceTabEnter, workspaceTabExit } from "../tabs/tab-motion";
 
 // The trigger draws at 32pt beside its island neighbours, so only vertical slop is free.
 const TAB_SWITCHER_TRIGGER_HIT_SLOP = { top: 8, bottom: 8 } as const;
@@ -439,8 +443,8 @@ export const MobileWorkspaceTabSwitcher = memo(function MobileWorkspaceTabSwitch
     onCreateTerminal({ paneId });
   }, [onCreateTerminal, paneId, setIsOpen]);
 
-  const footer = useMemo(
-    () => (
+  const footer = useMemo(() => {
+    const launcherRow = (
       <TabLauncherRow style={styles.tabSwitcherFooter}>
         <TabLauncherButton
           testID="workspace-tab-switcher-new-agent"
@@ -456,9 +460,13 @@ export const MobileWorkspaceTabSwitcher = memo(function MobileWorkspaceTabSwitch
           onPress={handleNewTerminal}
         />
       </TabLauncherRow>
-    ),
-    [createTerminalDisabled, handleNewAgent, handleNewTerminal, t],
-  );
+    );
+    return isIOS ? (
+      <Animated.View entering={workspaceTabEnter}>{launcherRow}</Animated.View>
+    ) : (
+      launcherRow
+    );
+  }, [createTerminalDisabled, handleNewAgent, handleNewTerminal, t]);
 
   const dismissSwitcher = useCallback(() => setIsOpen(false), [setIsOpen]);
 
@@ -482,7 +490,7 @@ export const MobileWorkspaceTabSwitcher = memo(function MobileWorkspaceTabSwitch
       if (tabIndex < 0) {
         return <View />;
       }
-      return (
+      const row = (
         <MobileWorkspaceTabOption
           tab={tab}
           tabIndex={tabIndex}
@@ -503,12 +511,18 @@ export const MobileWorkspaceTabSwitcher = memo(function MobileWorkspaceTabSwitch
           onDismissSwitcher={dismissSwitcher}
         />
       );
+      return isIOS ? (
+        <Animated.View exiting={isOpen ? workspaceTabExit : undefined}>{row}</Animated.View>
+      ) : (
+        row
+      );
     },
     [
       tabByKey,
       tabIndexByKey,
       tabs.length,
       workspace,
+      isOpen,
       onCopyResumeCommand,
       onCopyAgentId,
       onCopyTerminalId,
@@ -522,6 +536,7 @@ export const MobileWorkspaceTabSwitcher = memo(function MobileWorkspaceTabSwitch
     ],
   );
 
+  const count = <Text style={styles.tabCountText}>{tabs.length}</Text>;
   return (
     <>
       <Pressable
@@ -533,9 +548,21 @@ export const MobileWorkspaceTabSwitcher = memo(function MobileWorkspaceTabSwitch
         style={triggerStyle}
         onPress={handleOpenSwitcher}
       >
-        <View style={badgeStyle}>
-          <Text style={styles.tabCountText}>{tabs.length}</Text>
-        </View>
+        {({ pressed }) => (
+          <PressFeedback pressed={pressed}>
+            <View style={badgeStyle}>
+              {isIOS ? (
+                <LayoutAnimationConfig key={workspace.key} skipEntering>
+                  <Animated.View key={tabs.length} entering={workspaceTabEnter}>
+                    {count}
+                  </Animated.View>
+                </LayoutAnimationConfig>
+              ) : (
+                count
+              )}
+            </View>
+          </PressFeedback>
+        )}
       </Pressable>
 
       <Combobox
