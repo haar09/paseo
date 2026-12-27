@@ -1,18 +1,20 @@
 import { useOverlayRegistration, type KeyboardInputEvent } from "@/keyboard";
 import { Modal } from "@/components/ui/modal";
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import X from "lucide-react-native/icons/x";
+import Share from "lucide-react-native/icons/share";
 import { useTranslation } from "react-i18next";
 import type { AttachmentMetadata } from "@/attachments/types";
+import { sharePhoto } from "@/attachments/share-photo";
 import {
   type AttachmentPreviewUrl,
   useAttachmentPreviewUrl,
 } from "@/attachments/use-attachment-preview-url";
 import { useRetainedPanelActive } from "@/components/retained-panel";
-import { isWeb } from "@/constants/platform";
+import { isIOS, isWeb } from "@/constants/platform";
 import { SPACING } from "@/styles/theme";
 import { WindowChromeRootRegion } from "@/utils/desktop-window";
 import { ZoomableImage } from "@/components/zoomable-viewport/image";
@@ -22,7 +24,7 @@ import { WindowSafeArea } from "@/window-layout";
 
 export type ImageLightboxSource =
   | { type: "attachment"; metadata: AttachmentMetadata }
-  | { type: "uri"; uri: string; contentSize?: ViewportSize };
+  | { type: "uri"; uri: string; fileName?: string; contentSize?: ViewportSize };
 
 interface AttachmentLightboxProps {
   source: ImageLightboxSource | null;
@@ -31,6 +33,10 @@ interface AttachmentLightboxProps {
 
 const LIGHTBOX_FIT = { padding: SPACING[4], maxWidth: 960, maxHeight: 640 };
 
+function ShareProgress({ color }: { color?: string }) {
+  return <ActivityIndicator size="small" color={color} />;
+}
+
 export function AttachmentLightbox({ source, onClose }: AttachmentLightboxProps) {
   const { t } = useTranslation();
   const metadata = source?.type === "attachment" ? source.metadata : null;
@@ -38,12 +44,38 @@ export function AttachmentLightbox({ source, onClose }: AttachmentLightboxProps)
   const image: AttachmentPreviewUrl =
     source?.type === "uri" ? { status: "ready", url: source.uri } : attachmentPreview;
   const url = image.status === "ready" ? image.url : null;
+  const fileName = source?.type === "uri" ? source.fileName : metadata?.fileName;
   const contentSize = source?.type === "uri" ? source.contentSize : undefined;
   const [errored, setErrored] = useState(false);
   const failed = errored || image.status === "failed";
   const panelActive = useRetainedPanelActive();
   const open = source !== null && panelActive;
   const modalLayer = useGlobalOverlayLayer("modal", open);
+  const shareRequest = useRef<AbortController | null>(null);
+  const [sharing, setSharing] = useState(false);
+
+  useEffect(() => {
+    setSharing(false);
+    return () => {
+      shareRequest.current?.abort();
+      shareRequest.current = null;
+    };
+  }, [open, url]);
+
+  const handleShare = useCallback(async () => {
+    if (!url || shareRequest.current) return;
+    const request = new AbortController();
+    shareRequest.current = request;
+    setSharing(true);
+    try {
+      await sharePhoto(url, fileName, request.signal);
+    } finally {
+      if (shareRequest.current === request) {
+        shareRequest.current = null;
+        setSharing(false);
+      }
+    }
+  }, [url, fileName]);
 
   useEffect(() => {
     setErrored(false);
@@ -73,17 +105,24 @@ export function AttachmentLightbox({ source, onClose }: AttachmentLightboxProps)
     onKeyDown: handleOverlayKeyDown,
   });
 
-  const actions = useMemo(
-    () => [
+  const actions = useMemo(() => {
+    const close = {
+      icon: X,
+      label: t("message.attachments.closeImage"),
+      onPress: onClose,
+      testID: "attachment-lightbox-close",
+    };
+    if (!isIOS) return [close];
+    return [
       {
-        icon: X,
-        label: t("message.attachments.closeImage"),
-        onPress: onClose,
-        testID: "attachment-lightbox-close",
+        icon: sharing ? ShareProgress : Share,
+        label: t("message.attachments.sharePhoto"),
+        onPress: handleShare,
+        testID: "attachment-lightbox-share",
       },
-    ],
-    [onClose, t],
-  );
+      close,
+    ];
+  }, [onClose, handleShare, sharing, t]);
 
   const handleImageError = useCallback(() => setErrored(true), []);
 

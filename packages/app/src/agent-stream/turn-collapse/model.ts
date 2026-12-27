@@ -58,7 +58,7 @@ const EMPTY_HOSTS: ReadonlyMap<string, string> = new Map();
 function summarizeTurn(
   items: readonly StreamItem[],
   getGroupedCalls: CollapseTurnsInput["getGroupedCalls"],
-): OverviewSummary {
+): { tools: OverviewSummary; stepCount: number } {
   const calls: (ToolCallItem | ThoughtItem)[] = [];
   const countedSources = new Set<string>();
   for (const item of items) {
@@ -69,7 +69,7 @@ function summarizeTurn(
     countedSources.add(source.id);
     calls.push(...(getGroupedCalls(source.id) ?? [source]));
   }
-  return summarizeToolCalls(calls);
+  return { tools: summarizeToolCalls(calls), stepCount: calls.length };
 }
 
 function hasWork(tools: OverviewSummary): boolean {
@@ -96,11 +96,13 @@ function summaryRow(
   host: StreamItem,
   expanded: boolean,
   tools: OverviewSummary,
+  stepCount: number,
   previous: TurnSummaryItem | undefined,
 ): TurnSummaryItem {
   if (
     previous &&
     previous.expanded === expanded &&
+    previous.stepCount === stepCount &&
     hasSameWork(previous.tools, tools) &&
     hasSamePosition(previous.timelineCursor, host.timelineCursor)
   ) {
@@ -116,6 +118,7 @@ function summaryRow(
     timestamp: host.timestamp,
     hostId: host.id,
     expanded,
+    stepCount,
     tools,
   };
 }
@@ -197,7 +200,7 @@ export function collapseTurns(input: CollapseTurnsInput): TurnCollapse {
       return;
     }
     const folded = tail.slice(runStart, replyIndex);
-    const tools = summarizeTurn(folded, input.getGroupedCalls);
+    const { tools, stepCount } = summarizeTurn(folded, input.getGroupedCalls);
     if (!hasWork(tools) && !folded.some((item) => getAssistantReply(item))) {
       output.push(...tail.slice(runStart, runEnd));
       return;
@@ -207,6 +210,7 @@ export function collapseTurns(input: CollapseTurnsInput): TurnCollapse {
       host,
       expanded,
       tools,
+      stepCount,
       input.previousSummaryRowsByHostId.get(host.id),
     );
     summaryRowsByHostId.set(host.id, summary);

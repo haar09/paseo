@@ -1,6 +1,8 @@
+import type { PhoneShortcut } from "@/sidebar-nav/phone-shortcuts";
 import Settings from "lucide-react-native/icons/settings";
 import { memo, useCallback, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { isIOS } from "@/constants/platform";
 import { View, type ViewStyle } from "react-native";
 import Animated, { type AnimatedStyle } from "react-native-reanimated";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
@@ -47,15 +49,18 @@ const ThemedSettings = withUnistyles(Settings);
 /**
  * Search, Settings and More in a capsule on the left, New workspace as a plus button on the right, floating
  * over the list. Rows scroll behind all of it.
+ * On iOS the top line owns Search, leaving space here for a labeled New workspace button.
  */
 export const PhoneFloatingControls = memo(function PhoneFloatingControls({
   more,
+  shortcuts,
   actions,
   bottomSafeArea,
   scrimOverhang,
 }: {
   /** The More sheet's place. */
   more: SidebarPlace<PluginSidebarNavItem<"footer">>;
+  shortcuts?: readonly PhoneShortcut[];
   actions: PhoneMoreActions;
   bottomSafeArea: number;
   /** How far the bottom scrim overhangs above the controls; defaults to `FloatingBar`'s overhang. */
@@ -80,26 +85,31 @@ export const PhoneFloatingControls = memo(function PhoneFloatingControls({
         <FloatingBarRow>
           <Animated.View style={peerDimStyle}>
             <FloatingCapsule>
-              <ToolbarButton
-                size="floating"
-                compact
-                label={t(builtinSidebarNavLabelKey("search"))}
-                onPress={openSearch}
-                testID="sidebar-search"
-              >
-                <ThemedSearch size={glyphSize} uniProps={foregroundIconColorMapping} />
-              </ToolbarButton>
-              <ToolbarButton
-                size="floating"
-                compact
-                label={t("sidebar.actions.settings")}
-                onPress={actions.onSettings}
-                testID="sidebar-settings"
-              >
-                <ThemedSettings size={glyphSize} uniProps={foregroundIconColorMapping} />
-              </ToolbarButton>
+              {!isIOS ? (
+                <>
+                  <ToolbarButton
+                    size="floating"
+                    compact
+                    label={t(builtinSidebarNavLabelKey("search"))}
+                    onPress={openSearch}
+                    testID="sidebar-search"
+                  >
+                    <ThemedSearch size={glyphSize} uniProps={foregroundIconColorMapping} />
+                  </ToolbarButton>
+                  <ToolbarButton
+                    size="floating"
+                    compact
+                    label={t("sidebar.actions.settings")}
+                    onPress={actions.onSettings}
+                    testID="sidebar-settings"
+                  >
+                    <ThemedSettings size={glyphSize} uniProps={foregroundIconColorMapping} />
+                  </ToolbarButton>
+                </>
+              ) : null}
               <PhoneMoreSheet
                 place={more}
+                shortcuts={shortcuts}
                 actions={actions}
                 triggerStyle={capsuleButtonStyle}
                 triggerHitSlop={capsuleHitSlop}
@@ -118,6 +128,7 @@ export const PhoneFloatingControls = memo(function PhoneFloatingControls({
       capsuleButtonStyle,
       capsuleHitSlop,
       glyphSize,
+      shortcuts,
       more,
       openSearch,
       scrimOverhang,

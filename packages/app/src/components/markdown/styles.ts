@@ -16,7 +16,8 @@ export function createMarkdownStyles(
     compact = false,
     muted = false,
     blockGap,
-  }: { compact?: boolean; muted?: boolean; blockGap: number },
+    reply = false,
+  }: { compact?: boolean; muted?: boolean; blockGap: number; reply?: boolean },
 ): {
   markdownStyle: MarkdownStyle & { paragraph: { color: string } };
   selectionColor: string;
@@ -29,7 +30,7 @@ export function createMarkdownStyles(
   const paragraph = {
     fontSize,
     fontFamily: theme.fontFamily.ui,
-    lineHeight: Math.round(fontSize * 1.4),
+    lineHeight: Math.round(fontSize * (reply ? 1.55 : 1.4)),
     color: muted ? theme.colors.foregroundMuted : theme.colors.foreground,
     ...block,
   };

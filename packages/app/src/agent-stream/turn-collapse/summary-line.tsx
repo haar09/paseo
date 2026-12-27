@@ -1,5 +1,7 @@
 import { memo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
+import { isIOS } from "@/constants/platform";
+import ListChecks from "lucide-react-native/icons/list-checks";
 import Summary from "lucide-react-native/icons/summary";
 import { useDisclosureHold } from "@/agent-stream/disclosure";
 import { ExpandableBadge } from "@/components/message";
@@ -19,6 +21,10 @@ export const TurnSummaryLine = memo(function TurnSummaryLine({
 }) {
   const { t } = useTranslation();
   const label = useOverviewSummaryLabel(item.tools) || t("turnSummary.details");
+  const steps =
+    item.stepCount === 1
+      ? t("toolCallGroup.steps.one", { count: 1 })
+      : t("toolCallGroup.steps.other", { count: item.stepCount });
   const hold = useDisclosureHold();
   const toggle = useCallback(
     () => hold(() => onExpandedChange(item.hostId, !item.expanded)),
@@ -28,8 +34,8 @@ export const TurnSummaryLine = memo(function TurnSummaryLine({
   return (
     <ExpandableBadge
       testID="turn-summary"
-      label={label}
-      icon={Summary}
+      label={isIOS && item.stepCount ? steps : label}
+      icon={isIOS ? ListChecks : Summary}
       isExpanded={item.expanded}
       onToggle={toggle}
       borderlessWhenExpanded

@@ -80,7 +80,7 @@ import { useEdgeResize } from "@/components/resize-handle";
 import { DensityIcon } from "@/components/ui/density-icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { HEADER_INNER_HEIGHT, useIsCompactFormFactor } from "@/constants/layout";
-import { isNative as platformIsNative } from "@/constants/platform";
+import { isIPad, isNative as platformIsNative } from "@/constants/platform";
 import { usePointerCapabilities } from "@/hooks/pointer-capabilities";
 import { useOpenAddProject } from "@/hooks/use-open-add-project";
 import { useImportSession } from "@/hooks/use-import-session";
@@ -325,6 +325,7 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
   // The built-in list draws no scrollbar. A plugin's view may, along the edge the handle sits on.
   const showsDefaultView = useIsDefaultSidebarViewShown();
   const viewportWidth = contentAreaWidth;
+  const tabletWidthLimit = isIPad ? leading.widthLimit : undefined;
 
   const { gesture: closeGesture, gestureRef: closeGestureRef } = useCloseAgentListGesture(
     leading.placement === "overlay",
@@ -333,9 +334,9 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
   const clampSidebarWidth = useCallback(
     (requestedWidth: number) => {
       "worklet";
-      return resolveDesktopSidebarWidth({ requestedWidth, viewportWidth });
+      return resolveDesktopSidebarWidth({ requestedWidth, viewportWidth, tabletWidthLimit });
     },
-    [viewportWidth],
+    [tabletWidthLimit, viewportWidth],
   );
   const resize = useEdgeResize({
     edge: "right",
@@ -356,8 +357,11 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
 
   const { finePointer } = usePointerCapabilities();
 
+  // The iPad keeps its resizable column but shares iPhone search, menus and launch controls.
+  const floatingControls = isCompactLayout || isIPad;
+  const navigationButton = isIPad && !isCompactLayout ? tabletNavigationButton : null;
   // Horizontal safe areas are owned by WindowLayoutSurface (dock) and RegionSlot (overlay).
-  // In compact mode, the list runs to the screen's bottom edge under the system navigation area;
+  // With floating controls, the list runs to the screen's bottom edge under the system navigation area;
   // PhoneSidebarChrome's floating controls clear the bottom inset.
   const sidebarSurfaceStyle = useMemo(
     () => [
@@ -365,10 +369,10 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
       hasDivider && styles.sidebarSurfaceUnderDivider,
       {
         paddingTop: leading.insets.top,
-        paddingBottom: isCompactLayout ? 0 : leading.insets.bottom,
+        paddingBottom: floatingControls ? 0 : leading.insets.bottom,
       },
     ],
-    [hasDivider, isCompactLayout, leading.insets.bottom, leading.insets.top],
+    [hasDivider, floatingControls, leading.insets.bottom, leading.insets.top],
   );
 
   const phoneMoreActions = useMemo<PhoneMoreActions>(
@@ -392,19 +396,19 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
 
   const hasDesktopNavRows = useVisibleSidebarNavItems().length > 0;
   let desktopTopScrimHeight = 0;
-  if (!isCompactLayout) {
+  if (!floatingControls) {
     desktopTopScrimHeight = hasDesktopNavRows ? SPACING[2] : SPACING[4];
   }
 
   const renderSidebarContent = useCallback(
     (phoneListTop: ReactNode) => {
       let listLeading = phoneListTop;
-      if (!isCompactLayout) {
+      if (!floatingControls) {
         listLeading = hasDesktopNavRows ? undefined : desktopListTopGapNode;
       }
       return (
         <>
-          {!isCompactLayout ? <DesktopSidebarNavRows onBeforeNavigate={closeSidebar} /> : null}
+          {!floatingControls ? <DesktopSidebarNavRows onBeforeNavigate={closeSidebar} /> : null}
 
           <SidebarListTopScrimProvider height={desktopTopScrimHeight}>
             <SidebarWorkspaceBody
@@ -417,9 +421,9 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
             />
           </SidebarListTopScrimProvider>
 
-          {!isCompactLayout ? <SidebarCalloutSlot /> : null}
+          {!floatingControls ? <SidebarCalloutSlot /> : null}
 
-          {!isCompactLayout ? (
+          {!floatingControls ? (
             <SidebarFooter
               handleOpenProject={handleOpenProject}
               handleArchived={handleArchived}
@@ -450,7 +454,7 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
       handleSchedules,
       handleSettings,
       hasDesktopNavRows,
-      isCompactLayout,
+      floatingControls,
       labels,
       openImportSession,
     ],
@@ -474,7 +478,7 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
           >
             <View style={sidebarSurfaceStyle}>
               <SidebarTopChrome
-                isCompact={isCompactLayout}
+                isCompact={floatingControls}
                 isDocked={isDocked}
                 active={active}
                 closeSidebar={closeSidebar}
@@ -483,8 +487,9 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
               />
 
               <PhoneSidebarChrome
-                enabled={isCompactLayout}
-                showCloseButton={finePointer}
+                enabled={floatingControls}
+                navigationButton={navigationButton}
+                showCloseButton={finePointer && isCompactLayout}
                 actions={phoneMoreActions}
               >
                 {renderSidebarContent}
@@ -615,7 +620,6 @@ function DesktopSidebarTopChrome({
   }, [setCommandCenterOpen]);
   const handleNewWorkspace = useOpenNewWorkspace(closeSidebar);
   const showSidebarToggle = !hasTopLeftWindowControls && (isDocked || active);
-
   return (
     <View style={styles.sidebarDragArea}>
       <TitlebarDragSurface style={styles.desktopChromeRow}>
@@ -987,6 +991,9 @@ function DesktopListTopGap() {
 }
 
 const desktopListTopGapNode = <DesktopListTopGap />;
+const tabletNavigationButton = (
+  <WindowSidebarMenuToggle style={{ marginLeft: 0 }} tooltipSide="bottom" />
+);
 
 const styles = StyleSheet.create((theme) => ({
   // The rows start flush: the chrome row or top band above them gives the inset.

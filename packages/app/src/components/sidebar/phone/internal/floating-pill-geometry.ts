@@ -23,13 +23,15 @@ export function hitTestFloatingPill(input: {
   y: number;
   pillCount: number;
   maxPillWidth: number;
+  launcherWidth?: number;
 }): number {
   "worklet";
   const { x, y, pillCount, maxPillWidth } = input;
   if (pillCount <= 0) return -1;
 
-  const corridorRight = FLOATING_CONTROL_SIZE + FLOATING_RAIL;
-  const corridorLeft = FLOATING_CONTROL_SIZE - maxPillWidth - FLOATING_RAIL;
+  const edge = input.launcherWidth ?? FLOATING_CONTROL_SIZE;
+  const corridorRight = edge + FLOATING_RAIL;
+  const corridorLeft = edge - maxPillWidth - FLOATING_RAIL;
   if (x < corridorLeft || x > corridorRight) return -1;
 
   // Back over `+` or inside the 12pt gap beneath the bottom pill: cancel zone.

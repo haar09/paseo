@@ -1,3 +1,6 @@
+import { PillSurface } from "@/components/ui/pill-surface";
+import { isIPad } from "@/constants/platform";
+import { NavigationButton } from "./navigation-button";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { View, type StyleProp, type ViewStyle } from "react-native";
@@ -9,7 +12,11 @@ import { selectIsAgentListOpen, usePanelStore } from "@/stores/panel-store";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { getShortcutOs } from "@/utils/shortcut-platform";
 import { useHasWindowChromeObstruction, useOwnsWindowChromeCorner } from "@/utils/desktop-window";
-import { useEffectiveOverlay, useLeadingPresentation } from "@/shell-layout/provider";
+import {
+  useEffectiveOverlay,
+  useLeadingPresentation,
+  useLeadingRegionLayout,
+} from "@/shell-layout/provider";
 import {
   extraMutedIconColorMapping,
   iconButtonChromeGlyphSize,
@@ -60,7 +67,10 @@ function SidebarMenuToggleButton({
   dataSet?: Record<string, string>;
 }) {
   const { t } = useTranslation();
-  const isOpen = usePanelStore((state) => selectIsAgentListOpen(state, { isCompact: isMobile }));
+  const { toggleAsOverlay } = useLeadingRegionLayout();
+  const isOpen = usePanelStore((state) =>
+    selectIsAgentListOpen(state, { isCompact: toggleAsOverlay }),
+  );
   const toggleAgentListForLayout = usePanelStore((state) => state.toggleAgentListForLayout);
   const toggleShortcutKeys = useMemo(
     () => (getShortcutOs() === "mac" ? ["mod", "B"] : ["mod", "."]),
@@ -68,12 +78,13 @@ function SidebarMenuToggleButton({
   );
 
   const handlePress = useCallback(() => {
-    toggleAgentListForLayout({ isCompact: isMobile });
-  }, [toggleAgentListForLayout, isMobile]);
+    toggleAgentListForLayout({ isCompact: toggleAsOverlay });
+  }, [toggleAgentListForLayout, toggleAsOverlay]);
 
   const accessibilityState = useMemo(() => ({ expanded: isOpen }), [isOpen]);
 
-  return (
+  const label = isOpen ? t("shell.menu.close") : t("shell.menu.open");
+  const button = (
     <HeaderToggleButton
       onPress={handlePress}
       tooltipLabel={t("shell.menu.toggleSidebar")}
@@ -82,10 +93,10 @@ function SidebarMenuToggleButton({
       testID={testID}
       nativeID={nativeID}
       dataSet={dataSet}
-      style={resolvedStyle}
+      style={isIPad ? undefined : resolvedStyle}
       accessible
       accessibilityRole="button"
-      accessibilityLabel={isOpen ? t("shell.menu.close") : t("shell.menu.open")}
+      accessibilityLabel={label}
       accessibilityState={accessibilityState}
     >
       {isMobile ? (
@@ -97,6 +108,20 @@ function SidebarMenuToggleButton({
         />
       )}
     </HeaderToggleButton>
+  );
+  if (isIPad && !isMobile) {
+    return (
+      <PillSurface style={resolvedStyle} floating={false}>
+        {button}
+      </PillSurface>
+    );
+  }
+  return isMobile ? (
+    <NavigationButton kind="menu" label={label} onPress={handlePress} testID={testID}>
+      {button}
+    </NavigationButton>
+  ) : (
+    button
   );
 }
 

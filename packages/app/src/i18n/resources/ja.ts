@@ -466,6 +466,11 @@ export const ja: TranslationResources = {
     attachments: {
       dismissImage: "画像を閉じる",
       closeImage: "画像を閉じる",
+      sharePhoto: "画像を保存または共有",
+      sharePhotoFailed: "画像を保存または共有できませんでした",
+      loadVideo: "動画を読み込む · {{size}} MB",
+      videoUpdate: "動画の再生にはホストの更新が必要です",
+      videoRetry: "動画を再生できません · 再試行",
       imageLoadFailed: "画像を読み込めませんでした",
       imageUnavailable: "画像が利用できません",
       imagePreviewUnavailable: "画像プレビューは利用できません。",
@@ -1414,6 +1419,13 @@ export const ja: TranslationResources = {
     },
   },
   sidebar: {
+    switchAccount: "アカウントを切り替える",
+    hostResources: {
+      cpu: "CPU",
+      memory: "RAM",
+      storage: "ストレージ",
+      accessibility: "{{host}}、CPU 使用率 {{cpu}}、メモリ使用率 {{memory}}",
+    },
     view: {
       failed: "サイドバーのビューを読み込めませんでした。",
       useDefault: "デフォルトのビューを使用",
@@ -2889,6 +2901,7 @@ export const ja: TranslationResources = {
     showLess: "折りたたむ",
   },
   toolCallGroup: {
+    steps: { one: "{{count}} ステップ", other: "{{count}} ステップ" },
     thought: "思考",
     editedFiles: {
       one: "{{count}}個のファイルを編集",
@@ -3519,6 +3532,15 @@ export const ja: TranslationResources = {
         more: {
           title: "「その他」メニュー",
         },
+        mainTitle: "メインサイドバー",
+        mainHint:
+          "＋をタップすると、ここにショートカットが追加されます。− をタップすると「その他」に戻ります。",
+        hiddenTitle: "非表示",
+        moveToMain: "サイドバーに移動",
+        moveToMore: "「その他」に移動",
+        hideShortcut: "ショートカットを非表示",
+        shortcutActions: "{{label}} の操作",
+        hostStatus: "ホストの状態",
         moveUp: "上に移動",
         moveDown: "下に移動",
       },

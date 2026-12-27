@@ -1,5 +1,5 @@
 import { shouldMountExplorerContent } from "@/mobile-panels/model";
-import { isNative } from "@/constants/platform";
+import { isIPad, isNative } from "@/constants/platform";
 import { usePanelStore } from "@/stores/panel-store";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { View } from "react-native";
@@ -88,7 +88,12 @@ function ExplorerFrameBase({
   const clampExplorerWidth = useCallback(
     (requestedWidth: number) => {
       "worklet";
-      return resolveExplorerSidebarWidth({ requestedWidth, containerWidth, minWidth });
+      return resolveExplorerSidebarWidth({
+        requestedWidth,
+        containerWidth,
+        minWidth,
+        tabletColumns: isIPad,
+      });
     },
     [containerWidth, minWidth],
   );

@@ -1,3 +1,6 @@
+import { NavigationButton } from "./navigation-button";
+import { PillSurface } from "@/components/ui/pill-surface";
+import { isIOS } from "@/constants/platform";
 import { useCallback, useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -102,7 +105,14 @@ export function CompactHeader({
                   subtitle={subtitle}
                 />
               </View>
-              {actions ? <View style={styles.actionsIsland}>{actions}</View> : null}
+              {actions &&
+                (isIOS ? (
+                  <PillSurface interactive={false} floating={false} style={styles.actionsIsland}>
+                    {actions}
+                  </PillSurface>
+                ) : (
+                  <View style={styles.actionsIsland}>{actions}</View>
+                ))}
             </View>
           </View>
         </WindowChromeSafeArea>
@@ -127,7 +137,7 @@ function CompactHeaderTitle({
       {title ? (
         <Text
           style={subtitle ? styles.title : styles.singleLineTitle}
-          numberOfLines={1}
+          numberOfLines={isIOS ? 2 : 1}
           testID={titleTestID}
         >
           {title}
@@ -148,17 +158,27 @@ function BackButton({ onBack }: { onBack?: () => void }) {
     router.back();
   }, [onBack]);
   return (
-    <HeaderToggleButton
+    <NavigationButton
+      kind="back"
+      label={t("common.actions.back")}
       onPress={handlePress}
-      tooltipLabel={t("common.actions.back")}
-      tooltipKeys={NO_SHORTCUT}
-      tooltipSide="right"
       testID="header-back-button"
-      accessibilityRole="button"
-      accessibilityLabel={t("common.actions.back")}
     >
-      <ThemedArrowLeft size={iconButtonChromeGlyphSize("large")} uniProps={mutedIconColorMapping} />
-    </HeaderToggleButton>
+      <HeaderToggleButton
+        onPress={handlePress}
+        tooltipLabel={t("common.actions.back")}
+        tooltipKeys={NO_SHORTCUT}
+        tooltipSide="right"
+        testID="header-back-button"
+        accessibilityRole="button"
+        accessibilityLabel={t("common.actions.back")}
+      >
+        <ThemedArrowLeft
+          size={iconButtonChromeGlyphSize("large")}
+          uniProps={mutedIconColorMapping}
+        />
+      </HeaderToggleButton>
+    </NavigationButton>
   );
 }
 
@@ -172,7 +192,7 @@ const styles = StyleSheet.create((theme) => ({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: theme.spacing[2],
+    gap: isIOS ? theme.spacing[3] : theme.spacing[2],
   },
   titlebarRow: {
     height: HEADER_INNER_HEIGHT,
@@ -202,14 +222,14 @@ const styles = StyleSheet.create((theme) => ({
   },
   title: {
     fontSize: theme.fontSize.base,
-    fontWeight: theme.fontWeight.medium,
+    fontWeight: isIOS ? theme.fontWeight.semibold : theme.fontWeight.medium,
     color: theme.colors.foreground,
     textAlign: "left",
   },
   // A title without a subtitle has the header to itself, so it reads one step larger.
   singleLineTitle: {
     fontSize: theme.fontSize.lg,
-    fontWeight: theme.fontWeight.medium,
+    fontWeight: isIOS ? theme.fontWeight.semibold : theme.fontWeight.medium,
     color: theme.colors.foreground,
     textAlign: "left",
   },

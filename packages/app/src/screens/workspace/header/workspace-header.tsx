@@ -54,12 +54,18 @@ export const WorkspaceHeader = memo(function WorkspaceHeader({
   });
   const scripts = useHeaderScripts(liveTerminalIds);
   const subtitle = useHeaderProjectRow(fields);
+  const activeAgentId = activeTab?.target.kind === "agent" ? activeTab.target.agentId : undefined;
   const menu = useMemo(
     () =>
       actionsInBar ? null : (
-        <WorkspaceHeaderMenuDesktop key={workspace.key} workspace={workspace} {...menuActions} />
+        <WorkspaceHeaderMenuDesktop
+          key={workspace.key}
+          activeAgentId={activeAgentId}
+          workspace={workspace}
+          {...menuActions}
+        />
       ),
-    [actionsInBar, workspace, menuActions],
+    [actionsInBar, workspace, menuActions, activeAgentId],
   );
   const trailing = useMemo(
     () => (

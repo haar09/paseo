@@ -7,6 +7,7 @@ import { PageTitle, type PageTitleParent } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { TITLE_GAP } from "@/components/ui/control-geometry";
 import { useIsCompactFormFactor } from "@/constants/layout";
+import { isIOS } from "@/constants/platform";
 import { useIsBesideSettingsList } from "./list-and-item";
 
 /**
@@ -102,7 +103,12 @@ export function SettingsDetailHeader({
       <View style={styles.titleRow}>
         {icon ? <View testID="title-icon">{icon}</View> : null}
         <View style={styles.name}>
-          <Text style={styles.title} numberOfLines={1} testID={titleTestID}>
+          <Text
+            accessibilityRole={isIOS ? "header" : undefined}
+            style={styles.title}
+            numberOfLines={isIOS ? 2 : 1}
+            testID={titleTestID}
+          >
             {title}
           </Text>
           {trailing}
@@ -126,9 +132,9 @@ const styles = StyleSheet.create((theme) => ({
   },
   header: {
     // Line up with the section titles, which sit inset from their cards.
-    marginLeft: theme.spacing[1],
-    gap: theme.spacing[1],
-    marginBottom: theme.spacing[4],
+    marginLeft: isIOS ? 0 : theme.spacing[1],
+    gap: isIOS ? theme.spacing[2] : theme.spacing[1],
+    marginBottom: isIOS ? theme.spacing[6] : theme.spacing[4],
   },
   titleRow: {
     flexDirection: "row",
@@ -148,8 +154,8 @@ const styles = StyleSheet.create((theme) => ({
   },
   title: {
     color: theme.colors.foreground,
-    fontSize: theme.fontSize.base,
-    fontWeight: theme.fontWeight.medium,
+    fontSize: isIOS ? theme.fontSize["2xl"] : theme.fontSize.base,
+    fontWeight: isIOS ? theme.fontWeight.semibold : theme.fontWeight.medium,
     flexShrink: 1,
   },
 }));

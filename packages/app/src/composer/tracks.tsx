@@ -31,7 +31,7 @@ import {
 import { STATUS_RING_HALO_INSET } from "@/components/status-ring/geometry";
 import { CHAT_COLUMN_RAIL_DATASET } from "@/chat-rail";
 import { useIsCompactFormFactor } from "@/constants/layout";
-import { isWeb } from "@/constants/platform";
+import { isWeb, isIOS } from "@/constants/platform";
 import { usePanelAwareHorizontalScrollGesture } from "@/mobile-panels/gestures";
 import { getStatusDotColor } from "@/utils/status-dot-color";
 import { STATUS_INDICATOR_FILLED_DOT_SIZE } from "@/utils/status-indicator-geometry";
@@ -115,6 +115,7 @@ export interface ComposerTrackPillProps {
   segments: readonly ComposerTrackPillSegment[];
   /** Sheet header on compact. Popovers never show one. */
   panelTitle: string;
+  leading?: ReactNode;
   testID: string;
   /** Spell out anything the segments abbreviate — a bare count reads as nothing out loud. */
   accessibilityLabel?: string;
@@ -142,6 +143,7 @@ const PANEL_OFFSET = 12;
 
 export function ComposerTrackPill({
   segments,
+  leading,
   panelTitle,
   testID,
   accessibilityLabel,
@@ -151,6 +153,7 @@ export function ComposerTrackPill({
   return (
     <MenuRoot compactMode="sheet">
       <ComposerTrackPillTrigger
+        leading={leading}
         segments={segments}
         testID={testID}
         accessibilityLabel={accessibilityLabel ?? segments.map((segment) => segment.text).join(" ")}
@@ -175,11 +178,13 @@ export function ComposerTrackPill({
 
 function ComposerTrackPillTrigger({
   segments,
+  leading,
   testID,
   accessibilityLabel,
 }: {
   segments: readonly ComposerTrackPillSegment[];
   testID: string;
+  leading?: ReactNode;
   accessibilityLabel: string;
 }): ReactElement {
   const { open } = useMenuContext("ComposerTrackPill");
@@ -205,6 +210,7 @@ function ComposerTrackPillTrigger({
       {...ariaExpandedProps}
       style={pillStyle}
     >
+      {leading}
       <View style={styles.segments}>
         {segments.map((segment, index) => (
           <View
@@ -418,6 +424,16 @@ const styles = StyleSheet.create((theme) => {
     paddingHorizontal: theme.spacing[2],
     paddingVertical: bySizing({ touch: theme.spacing[2], pointer: theme.spacing[1] }),
     borderRadius: theme.borderRadius.md,
+    ...(isIOS
+      ? {
+          paddingHorizontal: 12,
+          paddingVertical: 10,
+          minHeight: 52,
+          gap: 12,
+          borderRadius: 16,
+          borderCurve: "continuous" as const,
+        }
+      : {}),
   } as const;
 
   return {
@@ -455,7 +471,10 @@ const styles = StyleSheet.create((theme) => {
       gap: theme.spacing[1],
     },
     row: trackRow,
-    rowActive: { ...trackRow, backgroundColor: theme.colors.surface2 },
+    rowActive: {
+      ...trackRow,
+      backgroundColor: isIOS ? theme.colors.surface3 : theme.colors.surface2,
+    },
     // Segments sit twice as far apart as a mark sits from its own text, so a count reads as
     // belonging to the mark on its left rather than to the words on its right.
     segments: {

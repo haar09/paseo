@@ -1266,6 +1266,7 @@ export interface TurnSummaryItem {
    */
   hostId: string;
   expanded: boolean;
+  stepCount: number;
   tools: OverviewSummary;
 }
 

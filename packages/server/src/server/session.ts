@@ -4498,6 +4498,8 @@ export class Session {
     source?: object,
   ): Promise<void> | undefined {
     switch (msg.type) {
+      case "daemon.get_host_resources.request":
+        return this.daemonSession.handleGetHostResourcesRequest(msg);
       case "daemon.get_status.request":
         return this.daemonSession.handleGetStatusRequest(
           msg,

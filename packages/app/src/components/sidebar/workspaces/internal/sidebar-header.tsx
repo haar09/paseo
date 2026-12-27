@@ -39,6 +39,7 @@ import { DensityIcon } from "@/components/ui/density-icon";
 import { isHoverPointer } from "@/components/ui/menu/menu-pointer";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { isIOS } from "@/constants/platform";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { getIsElectron, isWeb as platformIsWeb } from "@/constants/platform";
 import { useToast } from "@/contexts/toast-context";
@@ -203,7 +204,7 @@ function SectionLevelHeader({
       showRule={header.showRule ?? true}
       peek={peek}
       chevron={header.chevron === "trailing" ? "trailing" : "afterTitle"}
-      actions={header.displayMenu && !isCompact ? displayMenuAction : undefined}
+      actions={header.displayMenu && !isCompact && !isIOS ? displayMenuAction : undefined}
       testID={header.testID}
     />
   );

@@ -17,6 +17,7 @@ import { useIsCompactFormFactor } from "@/constants/layout";
 import { useRevealsWithoutHover } from "@/hooks/hover-reveal";
 import type { TFunction } from "i18next";
 import { useCallback } from "react";
+import { UsageAllowance } from "./allowance";
 import { UsageBalanceBar } from "./balance-bar";
 import type { UsageDisplay } from "./display";
 import {
@@ -59,7 +60,7 @@ export function UsageCard({
   pinnable,
   refreshable,
   arrangement,
-  compact = false,
+  variant = "default",
 }: {
   serverId: string;
   agentId?: string;
@@ -71,7 +72,7 @@ export function UsageCard({
   refreshable: boolean;
   /** Present where the user arranges cards. */
   arrangement?: UsageCardArrangement;
-  compact?: boolean;
+  variant?: "default" | "compact" | "allowance";
 }) {
   const { t } = useTranslation();
   const isCompact = useIsCompactFormFactor();
@@ -94,8 +95,12 @@ export function UsageCard({
   const { planLabel, successfulAt, retained, deferredRetryAt } = report;
 
   const containerStyle = useMemo(
-    () => [styles.container, compact ? styles.containerCompact : styles.containerPadded],
-    [compact],
+    () => [
+      styles.container,
+      variant === "default" && styles.containerPadded,
+      variant === "allowance" && styles.containerAllowance,
+    ],
+    [variant],
   );
   const dotStyle = useMemo(
     () => [
@@ -146,6 +151,7 @@ export function UsageCard({
 
       <UsageCardBody
         entry={entry}
+        showAllowance={variant === "allowance"}
         display={display}
         pinnable={pinnable}
         report={report}
@@ -158,6 +164,7 @@ export function UsageCard({
 
 function UsageCardBody({
   entry,
+  showAllowance,
   display,
   pinnable,
   report,
@@ -165,6 +172,7 @@ function UsageCardBody({
   refreshState,
 }: {
   entry: UsageReportEntry;
+  showAllowance: boolean;
   display: UsageDisplay;
   pinnable: boolean;
   report: ReturnType<typeof resolveUsageReport>;
@@ -186,6 +194,7 @@ function UsageCardBody({
   const footer = entry.account.label ?? null;
   // A not-fetched report has no successful update to timestamp.
   const showsFreshness = showsFreshnessInline && entry.report.status !== "not_fetched";
+  const hasReadings = windows.length > 0 || balances.length > 0;
   return (
     <>
       {notice ? (
@@ -200,7 +209,13 @@ function UsageCardBody({
         </Text>
       ) : null}
 
-      {windows.length > 0 || balances.length > 0 ? (
+      {showAllowance && hasReadings ? (
+        <UsageAllowance windows={windows} balances={balances} retained={retained} />
+      ) : null}
+      {showAllowance && !hasReadings && entry.report.status === "available" ? (
+        <Text style={styles.notice}>{t("providerUsage.empty")}</Text>
+      ) : null}
+      {!showAllowance && hasReadings ? (
         <View style={styles.bars}>
           {windows.map((window) => (
             <CardWindowBar
@@ -470,8 +485,8 @@ const styles = StyleSheet.create((theme) => ({
     paddingVertical: theme.spacing[4],
     paddingHorizontal: theme.spacing[4],
   },
-  containerCompact: {
-    gap: theme.spacing[3],
+  containerAllowance: {
+    gap: theme.spacing[2],
   },
   header: {
     flexDirection: "row",

@@ -58,16 +58,19 @@ vi.mock("react-native-unistyles", () => ({
   useUnistyles: () => ({ theme }),
 }));
 
-vi.mock("@/constants/platform", () => ({
-  isWeb: true,
-  isNative: false,
+const { platform, sharePhotoMock } = vi.hoisted(() => ({
+  platform: { isWeb: true, isNative: false, isIOS: false },
+  sharePhotoMock: vi.fn(),
 }));
+vi.mock("@/constants/platform", () => platform);
+vi.mock("@/attachments/share-photo", () => ({ sharePhoto: sharePhotoMock }));
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string) =>
       ({
         "message.attachments.closeImage": "Close image",
+        "message.attachments.sharePhoto": "Save or share image",
         "message.attachments.dismissImage": "Dismiss image",
         "message.attachments.imageLoadFailed": "Couldn't load image",
       })[key] ?? key,
@@ -159,6 +162,8 @@ afterEach(() => {
   }
   root = null;
   container = null;
+  platform.isIOS = false;
+  sharePhotoMock.mockReset();
   vi.unstubAllGlobals();
 });
 
@@ -178,6 +183,10 @@ function queryByTestId(testID: string): HTMLElement | null {
   return document.querySelector(`[data-testid="${testID}"]`);
 }
 
+function waitForCancellation(_uri: string, _fileName: string, signal: AbortSignal) {
+  return new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
+}
+
 describe("AttachmentLightbox", () => {
   it("renders nothing when the source is null", () => {
     render(<AttachmentLightbox source={null} onClose={vi.fn()} />);
@@ -192,6 +201,26 @@ describe("AttachmentLightbox", () => {
     const image = queryByTestId("attachment-lightbox-image");
     expect(image).not.toBeNull();
     expect(image?.getAttribute("data-source")).toBe("blob:preview");
+    expect(queryByTestId("attachment-lightbox-share")).toBeNull();
+  });
+
+  it("shares the current iOS photo and cancels pending preparation on close", () => {
+    platform.isIOS = true;
+    sharePhotoMock.mockImplementation(waitForCancellation);
+    const url = "file:///cache/preview-without-extension";
+    useAttachmentPreviewUrlMock.mockReturnValue({ status: "ready", url });
+    render(<AttachmentLightbox source={attachmentSource} onClose={vi.fn()} />);
+    const button = queryByTestId("attachment-lightbox-share")!;
+    expect(button.getAttribute("aria-label")).toBe("Save or share image");
+    click(button);
+    click(button);
+    expect(sharePhotoMock).toHaveBeenCalledTimes(1);
+    const [uri, fileName, signal] = sharePhotoMock.mock.calls[0];
+    expect(uri).toBe(url);
+    expect(fileName).toBe("img-1.png");
+    expect(signal.aborted).toBe(false);
+    render(<AttachmentLightbox source={null} onClose={vi.fn()} />);
+    expect(signal.aborted).toBe(true);
   });
 
   it("renders a direct timeline image without resolving attachment storage", () => {

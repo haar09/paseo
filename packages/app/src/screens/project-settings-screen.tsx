@@ -33,6 +33,7 @@ import { SettingsGroup } from "@/components/settings/headings/settings-group";
 import { SettingsSection } from "@/components/settings/headings/settings-section";
 import type { PageTitleParent } from "@/components/page-layout";
 import { useIsCompactFormFactor } from "@/constants/layout";
+import { isIOS } from "@/constants/platform";
 import { SettingsCard, SettingsDetailHeader, SettingsRow } from "@/components/settings";
 import {
   useLeaveAfterOwnAction,
@@ -66,7 +67,7 @@ import {
 
 const SCRIPT_SERVICE_TYPE = "service";
 
-const ICON_SIZE = 14;
+const ICON_SIZE = isIOS ? 18 : 14;
 
 interface MetadataPromptField {
   titleKey: string;
@@ -922,6 +923,7 @@ function ProjectConfigForm({
       <View style={styles.footer}>
         <Button
           testID="save-button"
+          style={isIOS ? styles.save : undefined}
           accessibilityLabel={t("settings.project.actions.save")}
           variant="default"
           disabled={saveDisabled}
@@ -1017,11 +1019,15 @@ function ScriptRow({ script, onEdit, onRemove }: ScriptRowProps) {
 
   return (
     <View style={styles.scriptRow} testID={`script-row-${script.id}`}>
-      <Pressable style={styles.scriptRowMain} onPress={handleEdit}>
+      <Pressable
+        style={styles.scriptRowMain}
+        onPress={handleEdit}
+        accessibilityRole={isIOS ? "button" : undefined}
+      >
         <Text style={styles.scriptTitle} numberOfLines={1}>
           {script.name || t("settings.project.scripts.untitled")}
         </Text>
-        <Text style={styles.scriptHint} numberOfLines={1}>
+        <Text style={styles.scriptHint} numberOfLines={isIOS ? 2 : 1}>
           {scriptHint(script, t)}
         </Text>
       </Pressable>
@@ -1241,7 +1247,7 @@ const styles = StyleSheet.create((theme) => ({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: theme.spacing[4],
+    paddingVertical: isIOS ? theme.spacing[3] : theme.spacing[4],
     paddingHorizontal: theme.spacing[4],
   },
   scriptRowMain: {
@@ -1251,14 +1257,23 @@ const styles = StyleSheet.create((theme) => ({
   },
   scriptTitle: {
     color: theme.colors.foreground,
-    fontSize: theme.fontSize.base,
+    fontSize: isIOS ? theme.fontSize.lg : theme.fontSize.base,
   },
   scriptHint: {
     color: theme.colors.foregroundMuted,
-    fontSize: theme.fontSize.sm,
+    fontSize: isIOS ? theme.fontSize.base : theme.fontSize.sm,
   },
   scriptKebab: {
     padding: theme.spacing[1],
+    ...(isIOS
+      ? {
+          minHeight: 44,
+          minWidth: 44,
+          alignItems: "center" as const,
+          justifyContent: "center" as const,
+          marginRight: -theme.spacing[3],
+        }
+      : {}),
   },
   calloutWrap: {
     marginTop: theme.spacing[3],
@@ -1269,6 +1284,7 @@ const styles = StyleSheet.create((theme) => ({
     flexDirection: "row",
     justifyContent: "flex-end",
   },
+  save: { flex: 1, minHeight: 50, borderRadius: theme.borderRadius.full },
   modalSection: {
     gap: theme.spacing[2],
   },
@@ -1290,7 +1306,7 @@ const styles = StyleSheet.create((theme) => ({
   },
   serviceToggleLabel: {
     color: theme.colors.foreground,
-    fontSize: theme.fontSize.base,
+    fontSize: isIOS ? theme.fontSize.lg : theme.fontSize.base,
     fontWeight: theme.fontWeight.medium,
   },
   modalHint: {

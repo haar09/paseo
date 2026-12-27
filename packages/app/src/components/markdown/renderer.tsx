@@ -35,7 +35,7 @@ import { useOptionalToast } from "@/contexts/toast-context";
 import { AttachmentLightbox, type ImageLightboxSource } from "@/components/attachment-lightbox";
 import type { Theme } from "@/styles/theme";
 import { useIsCompactFormFactor } from "@/constants/layout";
-import { isWeb } from "@/constants/platform";
+import { isIOS, isWeb } from "@/constants/platform";
 import { MARKDOWN_BLOCK_GAP } from "@/styles/density";
 import { MarkdownBlockStack } from "./block-stack";
 import {
@@ -103,6 +103,8 @@ const markdownStyle =
       muted,
       blockGap,
     });
+const replyStyle = (theme: Theme) =>
+  createMarkdownStyles(theme, { reply: true, blockGap: MARKDOWN_BLOCK_GAP.compact });
 const regularCompactLayoutStyle = markdownStyle({
   compact: false,
   muted: false,
@@ -179,6 +181,7 @@ function useMatcherStyle(
 
 export interface MarkdownRendererProps extends MarkdownImageContext {
   text: string;
+  reply?: boolean;
   compact?: boolean;
   /** Muted text colour. Compact surfaces only. */
   muted?: boolean;
@@ -337,6 +340,7 @@ function resolveLinkMenuWorkspace(
 
 const MarkdownPart = memo(function MarkdownPart({
   text,
+  reply = false,
   compact = false,
   muted = false,
   selectable = true,
@@ -472,7 +476,7 @@ const MarkdownPart = memo(function MarkdownPart({
   const closeImage = useStableEvent(() => setImage(null));
   const isCompactLayout = useIsCompactFormFactor();
   const textStyle = useMatcherStyle(
-    pickMarkdownStyle({ compact, muted, isCompactLayout }),
+    isIOS && reply ? replyStyle : pickMarkdownStyle({ compact, muted, isCompactLayout }),
     activeMatchers,
     builtInLinkPattern,
   );

@@ -5,6 +5,7 @@ import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { mutedIconColorMapping } from "@/components/ui/icon-color";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { ICON_SIZE } from "@/styles/theme";
+import { isIOS } from "@/constants/platform";
 import { useSettingsRowLayout } from "./row-density";
 
 const ThemedPlus = withUnistyles(Plus);
@@ -48,7 +49,7 @@ export function SettingsAddRow({
       testID={testID}
     >
       <View style={styles.leading}>
-        <ThemedPlus size={ICON_SIZE.md} uniProps={mutedIconColorMapping} />
+        <ThemedPlus size={isIOS ? ICON_SIZE.lg : ICON_SIZE.md} uniProps={mutedIconColorMapping} />
       </View>
       <Text style={[layout.title, styles.label]}>{label}</Text>
     </PressHighlight>
@@ -58,7 +59,10 @@ export function SettingsAddRow({
 const styles = StyleSheet.create((theme) => ({
   row: { justifyContent: "flex-start" },
   leading: { marginRight: theme.spacing[3], alignItems: "center", justifyContent: "center" },
-  label: { color: theme.colors.foregroundMuted },
+  label: {
+    color: isIOS ? theme.colors.foreground : theme.colors.foregroundMuted,
+    flexShrink: isIOS ? 1 : 0,
+  },
   hovered: { backgroundColor: theme.colors.surface2 },
   pressed: { backgroundColor: theme.colors.surface3 },
   disabled: { opacity: theme.opacity[50] },

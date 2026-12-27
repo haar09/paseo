@@ -468,6 +468,11 @@ export const ar: TranslationResources = {
     attachments: {
       dismissImage: "تجاهل الصورة",
       closeImage: "إغلاق الصورة",
+      sharePhoto: "حفظ الصورة أو مشاركتها",
+      sharePhotoFailed: "تعذّر حفظ الصورة أو مشاركتها",
+      loadVideo: "تحميل الفيديو · {{size}} م.ب.",
+      videoUpdate: "حدّث المضيف لتشغيل الفيديو",
+      videoRetry: "الفيديو غير متاح · إعادة المحاولة",
       imageLoadFailed: "تعذر تحميل الصورة",
       imageUnavailable: "الصورة غير متاحة",
       imagePreviewUnavailable: "معاينة الصورة غير متاحة.",
@@ -1412,6 +1417,13 @@ export const ar: TranslationResources = {
     },
   },
   sidebar: {
+    switchAccount: "تبديل الحساب",
+    hostResources: {
+      cpu: "CPU",
+      memory: "RAM",
+      storage: "التخزين",
+      accessibility: "{{host}}، استخدام المعالج {{cpu}}، استخدام الذاكرة {{memory}}",
+    },
     view: {
       failed: "تعذر تحميل عرض الشريط الجانبي.",
       useDefault: "استخدام العرض الافتراضي",
@@ -2886,6 +2898,7 @@ export const ar: TranslationResources = {
     showLess: "عرض أقل",
   },
   toolCallGroup: {
+    steps: { one: "{{count}} خطوة", other: "الخطوات · {{count}}" },
     thought: "فكّر",
     editedFiles: {
       one: "حرّر {{count}} ملفًا",
@@ -3550,6 +3563,14 @@ export const ar: TranslationResources = {
         more: {
           title: "قائمة المزيد",
         },
+        mainTitle: "الشريط الجانبي الرئيسي",
+        mainHint: "اضغط على + لإضافة اختصار هنا. اضغط على − لإعادته إلى «المزيد».",
+        hiddenTitle: "المخفية",
+        moveToMain: "نقل إلى الشريط الجانبي",
+        moveToMore: "نقل إلى «المزيد»",
+        hideShortcut: "إخفاء الاختصار",
+        shortcutActions: "إجراءات {{label}}",
+        hostStatus: "حالة المضيف",
         moveUp: "نقل لأعلى",
         moveDown: "نقل لأسفل",
       },

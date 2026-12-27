@@ -1,14 +1,13 @@
+import { usePhoneShortcuts } from "@/sidebar-nav/use-phone-shortcuts";
+import type { PhoneShortcut } from "@/sidebar-nav/phone-shortcuts";
+import { ShortcutRows } from "./internal/shortcut-rows";
 import Server from "lucide-react-native/icons/server";
 import X from "lucide-react-native/icons/x";
 import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { isIOS } from "@/constants/platform";
 import { View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import {
-  PASEO_LOCKUP_HEIGHT,
-  PASEO_LOCKUP_STROKE_WIDTH,
-  PaseoLockup,
-} from "@/components/icons/paseo-logo";
 import { SidebarDisplayPreferencesMenu } from "@/components/sidebar/display-preferences/menu";
 import { SidebarHostPicker } from "@/components/sidebar/sidebar-host-picker";
 import {
@@ -25,16 +24,19 @@ import { foregroundIconColorMapping } from "@/components/ui/icon-color";
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
 import { useIsDefaultSidebarViewShown } from "@/plugins/sidebar-view";
 import { useViewportSnapshot } from "@/shell-layout/viewport-context";
-import { shownSidebarItems, useSidebarArrangement, type PluginSidebarNavItem } from "@/sidebar-nav";
+import { shownSidebarItems, type PluginSidebarNavItem } from "@/sidebar-nav";
 import { UsageSidebarItem, UsageSidebarRoot, useUsageInSidebar } from "@/usage";
 import {
   PhoneFloatingControls,
   phoneFloatingControlsInsets,
   type PhoneMoreActions,
 } from "./internal/floating-controls";
+import { PhoneListLeading } from "./internal/list-leading";
+import { PhoneHostResources } from "./internal/host-resources";
 import { PhonePluginsGroup } from "./internal/plugins-group";
 
 export type { PhoneMoreActions };
+export { PhoneHostResources };
 
 const NO_BOTTOM_INSETS: SidebarListBottomInsets = { list: 0, toasts: 0 };
 const ThemedServer = withUnistyles(Server);
@@ -49,18 +51,21 @@ const ThemedX = withUnistyles(X);
  */
 export const PhoneSidebarChrome = memo(function PhoneSidebarChrome({
   enabled = true,
+  navigationButton,
   showCloseButton = false,
   actions,
   children,
 }: {
   enabled?: boolean;
+  /** Keep Search and the collapse control pinned when the sidebar shares the window. */
+  navigationButton?: ReactNode;
   showCloseButton?: boolean;
   actions: PhoneMoreActions;
   /** Renders the list, led by `top`, or what a plugin puts in the list's place, under `top`. */
   children: (top: ReactNode) => ReactNode;
 }) {
   const { safeArea } = useViewportSnapshot();
-  const { arrangement } = useSidebarArrangement("compact");
+  const { arrangement, shortcuts, showHostStatus } = usePhoneShortcuts();
   const isDefaultSidebarView = useIsDefaultSidebarViewShown();
   const plugins = useMemo(() => shownSidebarItems(arrangement.plugins), [arrangement.plugins]);
   const bottomInsets = useMemo<SidebarListBottomInsets>(
@@ -70,18 +75,34 @@ export const PhoneSidebarChrome = memo(function PhoneSidebarChrome({
   const listTop = useMemo(
     () =>
       enabled ? (
-        <PhoneListTopView plugins={plugins} showCloseButton={showCloseButton} actions={actions} />
+        <PhoneListTopView
+          pinnedToolbar={Boolean(navigationButton)}
+          plugins={plugins}
+          mainShortcuts={isIOS ? shortcuts.main : undefined}
+          showHostStatus={showHostStatus}
+          showCloseButton={showCloseButton}
+          actions={actions}
+        />
       ) : undefined,
-    [actions, enabled, plugins, showCloseButton],
+    [actions, enabled, navigationButton, plugins, showCloseButton, shortcuts.main, showHostStatus],
   );
   return (
     <UsageSidebarRoot>
-      <SidebarListBottomInsetsProvider insets={bottomInsets}>
+      {enabled && navigationButton ? (
+        <SidebarToolbar navigationButton={navigationButton} actions={actions} />
+      ) : null}
+      <SidebarListBottomInsetsProvider insets={navigationButton ? NO_BOTTOM_INSETS : bottomInsets}>
         {children(listTop)}
       </SidebarListBottomInsetsProvider>
+      {/* In a shared window the narrow column ends above the controls. The launcher
+          still owns the full panel overlay for its recent-project gesture. */}
+      {enabled && navigationButton ? (
+        <View aria-hidden pointerEvents="none" style={styles.toolbarSpace(bottomInsets.toasts)} />
+      ) : null}
       {enabled ? (
         <PhoneFloatingControls
           more={arrangement.more}
+          shortcuts={isIOS ? shortcuts.more : undefined}
           actions={actions}
           bottomSafeArea={safeArea.bottom}
           scrimOverhang={isDefaultSidebarView ? undefined : 0}
@@ -96,15 +117,6 @@ export const PhoneSidebarChrome = memo(function PhoneSidebarChrome({
  * flush in the line and stays vertically centred with the Paseo lockup.
  */
 const TOP_LINE_HEIGHT = FLOATING_CONTROL_SIZE;
-/** Matches the website's `SiteHeader` and `DocsSidebar` lockup height (`h-[22px]`). */
-const LOCKUP_HEIGHT = 22;
-/**
- * Visible left ink inset of the canonical 580×144 Paseo lockup (`minX 13.29` minus half-stroke
- * `12.49 / 2`), scaled to `LOCKUP_HEIGHT`, so the butterfly's visible ink aligns to the 16pt
- * project-tile rail below.
- */
-const LOCKUP_INK_LEFT_OFFSET =
-  ((13.29 - PASEO_LOCKUP_STROKE_WIDTH / 2) * LOCKUP_HEIGHT) / PASEO_LOCKUP_HEIGHT;
 
 function PhoneHostsButton({
   onAddHost,
@@ -143,44 +155,38 @@ function PhoneHostsButton({
   );
 }
 
-/**
- * The top line (Paseo lockup on the 16pt left rail and the non-floating display/hosts capsule —
- * plus pointer close button inside the capsule when `showCloseButton` is set — on the right rail),
- * then the Usage summary strip when enabled in the sidebar, then the Plugins group, then the rule
- * above the list. The first section bar follows the line as it follows a section.
- */
-export const PhoneListTopView = memo(function PhoneListTopView({
-  plugins,
-  showCloseButton = false,
+function SidebarToolbar({
+  navigationButton,
   actions,
+  showCloseButton = false,
 }: {
-  plugins: readonly PluginSidebarNavItem[];
-  showCloseButton?: boolean;
+  navigationButton?: ReactNode;
   actions: PhoneMoreActions;
+  showCloseButton?: boolean;
 }) {
   const { t } = useTranslation();
   const glyphSize = useIconButtonChromeGlyphSize("floating", true);
   const showDisplayMenu = useIsDefaultSidebarViewShown();
-  const { inSidebar: showUsage } = useUsageInSidebar();
-  const hasPlugins = plugins.length > 0;
+  const showHosts = !isIOS;
   return (
-    <View>
-      <View style={styles.leadingLine}>
-        <View style={styles.closeLine}>
-          <View style={styles.logoSlot} aria-hidden testID="sidebar-phone-logo">
-            <PaseoLockup height={LOCKUP_HEIGHT} />
-          </View>
+    <View style={styles.leadingLine}>
+      <View style={styles.closeLine}>
+        {navigationButton}
+        <PhoneListLeading />
+        {showHosts || showDisplayMenu || showCloseButton ? (
           <FloatingCapsule
             floating={false}
             style={styles.topCapsule}
             testID="sidebar-phone-top-capsule"
           >
             {showDisplayMenu ? <SidebarDisplayPreferencesMenu variant="capsule" /> : null}
-            <PhoneHostsButton
-              onAddHost={actions.onAddHost}
-              onManageHosts={actions.onManageHosts}
-              onOpenHostSettings={actions.onOpenHostSettings}
-            />
+            {showHosts ? (
+              <PhoneHostsButton
+                onAddHost={actions.onAddHost}
+                onManageHosts={actions.onManageHosts}
+                onOpenHostSettings={actions.onOpenHostSettings}
+              />
+            ) : null}
             {showCloseButton ? (
               <ToolbarButton
                 size="floating"
@@ -194,9 +200,46 @@ export const PhoneListTopView = memo(function PhoneListTopView({
               </ToolbarButton>
             ) : null}
           </FloatingCapsule>
-        </View>
+        ) : null}
       </View>
-      {showUsage ? (
+    </View>
+  );
+}
+
+/**
+ * iOS shows Search, an optional host card and the shortcuts from Settings › Sidebar.
+ * The top line (Paseo lockup on the 16pt left rail and the non-floating display/hosts capsule —
+ * plus pointer close button inside the capsule when `showCloseButton` is set — on the right rail),
+ * then the Usage summary strip when enabled in the sidebar, then the Plugins group, then the rule
+ * above the list. The first section bar follows the line as it follows a section.
+ */
+export const PhoneListTopView = memo(function PhoneListTopView({
+  plugins,
+  mainShortcuts,
+  showHostStatus = true,
+  pinnedToolbar = false,
+  showCloseButton = false,
+  actions,
+}: {
+  plugins: readonly PluginSidebarNavItem[];
+  mainShortcuts?: readonly PhoneShortcut[];
+  showHostStatus?: boolean;
+  pinnedToolbar?: boolean;
+  showCloseButton?: boolean;
+  actions: PhoneMoreActions;
+}) {
+  const { inSidebar: showUsage } = useUsageInSidebar();
+  const hasPlugins = !isIOS && plugins.length > 0;
+  return (
+    <View>
+      {pinnedToolbar ? null : (
+        <SidebarToolbar actions={actions} showCloseButton={showCloseButton} />
+      )}
+      {isIOS && showHostStatus ? (
+        <PhoneHostResources onOpenHostSettings={actions.onOpenHostSettings} />
+      ) : null}
+      {mainShortcuts ? <ShortcutRows rows={mainShortcuts} actions={actions} /> : null}
+      {!mainShortcuts && showUsage ? (
         <View style={styles.usageStrip}>
           <UsageSidebarItem />
         </View>
@@ -210,6 +253,7 @@ export const PhoneListTopView = memo(function PhoneListTopView({
 });
 
 const styles = StyleSheet.create((theme) => ({
+  toolbarSpace: (barTop: number) => ({ height: barTop + theme.spacing[2] }),
   leadingLine: {
     paddingTop: theme.spacing[2],
     marginBottom: leadingLineGap(TOP_LINE_HEIGHT, iconSizeFor("md")),
@@ -222,13 +266,6 @@ const styles = StyleSheet.create((theme) => ({
     gap: theme.spacing[2],
     paddingLeft: theme.spacing[4],
     paddingRight: FLOATING_RAIL,
-  },
-  logoSlot: {
-    // Optical: pulls the 22pt lockup left so the butterfly's visible ink sits on the 16pt rail.
-    marginLeft: -LOCKUP_INK_LEFT_OFFSET,
-    flexShrink: 1,
-    minWidth: 0,
-    overflow: "hidden",
   },
   topCapsule: {
     flexShrink: 0,

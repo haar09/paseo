@@ -178,6 +178,7 @@ export function DiffFolderRow({
         </ContextMenuTrigger>
         <FileActionsContextMenuContent
           fileKind="directory"
+          fileName={displayName}
           onCollapseFolder={!collapsed ? handleCollapse : undefined}
           onCopyPath={onCopyPath ? handleCopyPath : undefined}
           onCopyRelativePath={onCopyRelativePath ? handleCopyRelativePath : undefined}

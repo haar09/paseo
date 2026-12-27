@@ -97,10 +97,13 @@ export const WorkspaceCompactHeader = memo(function WorkspaceCompactHeader({
     [paneTabs, workspace, commands, dialogs, createTerminalDisabled, onReloadAgent],
   );
   const showCreateBrowserTab = commands.create.isBrowserSupported();
+  const activeTarget = paneTabs?.tabs.find((tab) => tab.key === paneTabs.activeTabKey)?.target;
+  const activeAgentId = activeTarget?.kind === "agent" ? activeTarget.agentId : undefined;
   const menu = useMemo(
     () => (
       <WorkspaceHeaderMenuMobile
         {...menuActions}
+        activeAgentId={activeAgentId}
         pane={paneTabs?.actions.pane}
         onExitFocusMode={isFocusModeEnabled ? toggleFocusMode : undefined}
         workspace={workspace}
@@ -115,6 +118,7 @@ export const WorkspaceCompactHeader = memo(function WorkspaceCompactHeader({
     ),
     [
       menuActions,
+      activeAgentId,
       paneTabs?.actions.pane,
       isFocusModeEnabled,
       toggleFocusMode,

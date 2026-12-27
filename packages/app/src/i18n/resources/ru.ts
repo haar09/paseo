@@ -468,6 +468,11 @@ export const ru: TranslationResources = {
     attachments: {
       dismissImage: "Закрыть изображение",
       closeImage: "Закрыть изображение",
+      sharePhoto: "Сохранить изображение или поделиться им",
+      sharePhotoFailed: "Не удалось сохранить изображение или поделиться им",
+      loadVideo: "Загрузить видео · {{size}} МБ",
+      videoUpdate: "Обновите хост для воспроизведения видео",
+      videoRetry: "Видео недоступно · Повторить",
       imageLoadFailed: "Не удалось загрузить изображение",
       imageUnavailable: "Изображение недоступно",
       imagePreviewUnavailable: "Предварительный просмотр изображения недоступен.",
@@ -1423,6 +1428,13 @@ export const ru: TranslationResources = {
     },
   },
   sidebar: {
+    switchAccount: "Сменить аккаунт",
+    hostResources: {
+      cpu: "ЦП",
+      memory: "ОЗУ",
+      storage: "Диск",
+      accessibility: "{{host}}, загрузка процессора {{cpu}}, использование памяти {{memory}}",
+    },
     view: {
       failed: "Не удалось загрузить вид боковой панели.",
       useDefault: "Использовать стандартный вид",
@@ -2918,6 +2930,7 @@ export const ru: TranslationResources = {
     showLess: "Свернуть",
   },
   toolCallGroup: {
+    steps: { one: "{{count}} шаг", other: "Шаги · {{count}}" },
     thought: "Обдумал",
     editedFiles: {
       one: "изменён {{count}} файл",
@@ -3596,6 +3609,15 @@ export const ru: TranslationResources = {
         more: {
           title: "Меню «Ещё»",
         },
+        mainTitle: "Основная боковая панель",
+        mainHint:
+          "Нажмите +, чтобы добавить сюда ярлык. Нажмите −, чтобы вернуть его в меню «Ещё».",
+        hiddenTitle: "Скрытые",
+        moveToMain: "На боковую панель",
+        moveToMore: "В меню «Ещё»",
+        hideShortcut: "Скрыть ярлык",
+        shortcutActions: "Действия для «{{label}}»",
+        hostStatus: "Состояние хоста",
         moveUp: "Переместить вверх",
         moveDown: "Переместить вниз",
       },

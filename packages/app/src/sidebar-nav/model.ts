@@ -1,3 +1,4 @@
+import { isIOS } from "@/constants/platform";
 import type { LucideIcon } from "lucide-react-native";
 import CalendarClock from "lucide-react-native/icons/calendar-clock";
 import CircleGauge from "lucide-react-native/icons/circle-gauge";
@@ -91,8 +92,9 @@ export function builtinSidebarNavShortcutAction(id: BuiltinSidebarItemId): strin
   return BUILTIN_SHORTCUT_ACTIONS[id];
 }
 
-function builtinVisibleByDefault(_id: BuiltinSidebarItemId): boolean {
-  return true;
+function builtinVisibleByDefault(id: BuiltinSidebarItemId): boolean {
+  // A saved choice still takes precedence. Unpinned Usage is always reachable in More.
+  return !(id === "usage" && isIOS);
 }
 
 export function pluginSidebarNavKey(

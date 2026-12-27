@@ -1,3 +1,7 @@
+import { RowActions } from "./row-actions";
+import { isIOS } from "@/constants/platform";
+import type { SidebarStateBucket } from "@/utils/sidebar-agent-state";
+import UsersRound from "lucide-react-native/icons/users-round";
 import type { AgentAddress } from "@getpaseo/protocol/addresses";
 import { useHosts } from "@/runtime/host-runtime";
 import { DEFAULT_HOST_ICON, type HostBadgeModel } from "@/hosts/appearance";
@@ -39,6 +43,16 @@ import {
   countFinishedSubagents,
 } from "./track-presentation";
 
+const ThemedGroup = withUnistyles(UsersRound);
+const stateLabels = {
+  needs_input: "sidebar.statusBucket.needsInput",
+  failed: "sidebar.statusBucket.failed",
+  attention: "sidebar.statusBucket.readyToReview",
+  running: "sidebar.statusBucket.working",
+  waiting: "sidebar.statusBucket.waiting",
+  done: "sidebar.statusBucket.done",
+} as const satisfies Record<SidebarStateBucket, string>;
+
 const ThemedArchive = withUnistyles(Archive);
 const ThemedUnlink = withUnistyles(Unlink);
 
@@ -47,6 +61,7 @@ const foregroundMutedColorMapping = (theme: Theme) => ({
   color: theme.colors.foregroundMuted,
 });
 
+const groupIcon = isIOS ? <ThemedGroup size={16} uniProps={foregroundColorMapping} /> : undefined;
 export interface SubagentsTrackProps {
   serverId: string;
   /** The workspace whose pane lists these subagents; rows from elsewhere say where they run. */
@@ -129,7 +144,8 @@ export function SubagentsTrack({
         testID="subagents-track-header"
         segments={pill.segments}
         accessibilityLabel={pill.accessibilityLabel}
-        panelTitle={t("subagents.title")}
+        leading={groupIcon}
+        panelTitle={isIOS ? `${t("subagents.title")} · ${rows.length}` : t("subagents.title")}
       >
         {showArchiveFinished && onArchiveFinished ? (
           <ComposerTrackActions divided={rows.length > 0}>
@@ -257,6 +273,8 @@ function SubagentsTrackRow({
   const presentation = useRowPresentation(row, rowServerId);
   const displayLabel =
     presentation.titleState === "loading" ? t("common.states.loading") : presentation.label;
+  const state = presentation.statusBucket;
+  const stateLabel = isIOS && state ? t(stateLabels[state]) : null;
   const showProviderArchive =
     row.kind === "provider" && isFinishedSubagent(row) && Boolean(onArchiveProviderSubagent);
   const handlePress = useCallback(() => {
@@ -281,11 +299,28 @@ function SubagentsTrackRow({
   const renderRow = useCallback(
     ({ active }: { active: boolean }) => (
       <>
-        <WorkspaceTabIcon presentation={presentation} backdrop={active ? "surface2" : "surface1"} />
+        <View style={isIOS ? styles.agent : undefined}>
+          <WorkspaceTabIcon
+            presentation={presentation}
+            backdrop={active ? "surface2" : "surface1"}
+          />
+        </View>
         <View style={styles.rowText}>
-          <Text style={styles.rowTitle} numberOfLines={1}>
+          <Text style={styles.rowTitle} numberOfLines={isIOS ? 2 : 1}>
             {displayLabel}
           </Text>
+          {stateLabel ? (
+            <Text
+              style={[
+                styles.state,
+                state === "running" && styles.running,
+                state === "failed" && styles.failed,
+                state === "needs_input" && styles.request,
+              ]}
+            >
+              {stateLabel}
+            </Text>
+          ) : null}
           {row.kind === "paseo" ? (
             <>
               <SubagentLocation
@@ -303,7 +338,7 @@ function SubagentsTrackRow({
             <SubagentFacts rowId={row.id} text={presentation.subtitle} />
           )}
         </View>
-        {row.kind === "paseo" || showProviderArchive ? (
+        {!isIOS && (row.kind === "paseo" || showProviderArchive) ? (
           <SubagentRowActions
             rowId={row.id}
             displayLabel={displayLabel}
@@ -317,6 +352,8 @@ function SubagentsTrackRow({
     ),
     [
       actionsAlwaysVisible,
+      state,
+      stateLabel,
       displayLabel,
       handleArchivePress,
       handleDetachPress,
@@ -334,15 +371,26 @@ function SubagentsTrackRow({
     ],
   );
 
-  return (
+  const task = (
     <ComposerTrackRow
-      accessibilityLabel={displayLabel}
+      accessibilityLabel={stateLabel ? `${displayLabel}, ${stateLabel}` : displayLabel}
       testID={`subagents-track-row-${row.id}`}
       opensPage={sheetTabId ?? undefined}
       onPress={handlePress}
     >
       {renderRow}
     </ComposerTrackRow>
+  );
+  if (!isIOS || (row.kind !== "paseo" && !showProviderArchive)) return task;
+  return (
+    <RowActions
+      rowId={row.id}
+      displayLabel={displayLabel}
+      onDetachPress={row.kind === "paseo" && onDetachSubagent ? handleDetachPress : undefined}
+      onArchivePress={handleArchivePress}
+    >
+      {task}
+    </RowActions>
   );
 }
 
@@ -433,7 +481,11 @@ function PaseoSubagentFacts({ serverId, agentId }: { serverId: string; agentId: 
 function SubagentFacts({ rowId, text }: { rowId: string; text: string | null }) {
   if (!text) return null;
   return (
-    <Text style={styles.rowFacts} numberOfLines={1} testID={`subagents-track-row-facts-${rowId}`}>
+    <Text
+      style={styles.rowFacts}
+      numberOfLines={isIOS ? 2 : 1}
+      testID={`subagents-track-row-facts-${rowId}`}
+    >
       {text}
     </Text>
   );
@@ -532,18 +584,32 @@ const styles = StyleSheet.create((theme) => ({
   },
   // Title over facts. The facts sit under the title rather than beside it, so a long task name
   // keeps the row's full width and neither line truncates the other.
+  agent: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: theme.colors.surface3,
+  },
+  state: { fontSize: 14, color: theme.colors.foregroundMuted, fontWeight: "500" },
+  running: { color: theme.colors.accentBright },
+  failed: { color: theme.colors.statusDanger },
+  request: { color: theme.colors.statusWarning },
   rowText: {
+    ...(isIOS ? { gap: 3, paddingVertical: 4 } : {}),
     flexGrow: 1,
     flexShrink: 1,
     flexBasis: "auto",
     minWidth: 0,
   },
   rowTitle: {
-    fontSize: theme.fontSize.base,
+    fontSize: isIOS ? 17 : theme.fontSize.base,
+    ...(isIOS ? { fontWeight: "500" } : {}),
     color: theme.colors.foreground,
   },
   rowFacts: {
-    fontSize: theme.fontSize.sm,
+    fontSize: isIOS ? 13 : theme.fontSize.sm,
     color: theme.colors.foregroundMuted,
   },
   // Progress on the archive row. It shrinks twice as fast as the label, so a long retry count

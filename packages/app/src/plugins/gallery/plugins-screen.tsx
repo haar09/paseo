@@ -1,3 +1,4 @@
+import { isIOS } from "@/constants/platform";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, View } from "react-native";
@@ -155,6 +156,7 @@ function PluginsScreenBody({ gallery }: { gallery: PluginGallery }) {
             options={tabs}
             value={tab}
             onValueChange={setTab}
+            fill={isIOS && compact}
             testID="plugin-tabs"
           />
         ) : null}
@@ -195,8 +197,12 @@ const BODY_BOTTOM = 24;
 
 const styles = StyleSheet.create((theme) => ({
   container: { flex: 1, backgroundColor: theme.colors.surface0 },
-  body: { flex: 1, minHeight: 0 },
-  gutterCompact: { paddingHorizontal: theme.spacing[3] },
+  body: {
+    flex: 1,
+    minHeight: 0,
+    ...(isIOS ? { width: "100%" as const, maxWidth: 940, alignSelf: "center" as const } : {}),
+  },
+  gutterCompact: { paddingHorizontal: isIOS ? theme.spacing[5] : theme.spacing[3] },
   gutterWide: { paddingHorizontal: theme.spacing[6] },
   toolbar: {
     flexDirection: "row",
@@ -206,7 +212,7 @@ const styles = StyleSheet.create((theme) => ({
     gap: theme.spacing[3],
     paddingTop: theme.spacing[4],
     // Rows scroll out of sight before they reach the controls.
-    paddingBottom: theme.spacing[3],
+    paddingBottom: isIOS ? theme.spacing[2] : theme.spacing[3],
   },
   // Ends the row, and takes a row of its own when the tabs leave it too little room.
   // The field grows along its parent, so its parent is a row. In a column it grows taller.

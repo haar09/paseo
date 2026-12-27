@@ -14,7 +14,7 @@ import {
   type ComposerEditingSession,
 } from "@/composer/editing-session";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
-import { View, Platform, Text, useWindowDimensions, type LayoutChangeEvent } from "react-native";
+import { View, Text, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import {
   useState,
   useRef,
@@ -31,6 +31,7 @@ import type { Theme } from "@/styles/theme";
 import {
   controlSizingForLayout,
   TOOLBAR_CONTROL_GAP,
+  TOUCH_TARGET,
   TOOLBAR_CONTROL_HEIGHT,
   TOOLBAR_DISC_GLYPH_SIZES,
   TOOLBAR_DISC_SIZE,
@@ -82,7 +83,7 @@ import {
 import { useIosHardwareKeyboardSubmit } from "@/hooks/use-ios-hardware-keyboard-submit";
 import { formatShortcut, type ShortcutKey } from "@/utils/format-shortcut";
 import { getShortcutOs } from "@/utils/shortcut-platform";
-import { getIsElectron, isNative, isWeb } from "@/constants/platform";
+import { getIsElectron, isIOS, isNative, isWeb } from "@/constants/platform";
 import { composerMinInputHeight } from "@/constants/presentation";
 import { supportsTouchHaptics } from "@/constants/touch-timing";
 import { useIsCompactFormFactor } from "@/constants/layout";
@@ -179,6 +180,8 @@ export interface MessageInputProps {
   attachments: ComposerAttachment[];
   cwd: string;
   attachmentMenuItems: AttachmentMenuItem[];
+  /** The iPhone Add menu owns both attachments and context usage. */
+  phoneMenu?: React.ReactElement | null;
   onAttachButtonRef?: (node: View | null) => void;
   onAddImages?: (images: ImageAttachment[]) => void;
   onPasteFiles?: (files: File[]) => void;
@@ -846,6 +849,7 @@ function VoiceButtonTooltip({
     <Tooltip delayDuration={0} enabledOnDesktop enabledOnMobile={false}>
       <TooltipTrigger
         onPress={onVoicePress}
+        hitSlop={isIOS ? 4 : undefined}
         disabled={!isDictationStartEnabled}
         accessibilityRole="button"
         accessibilityLabel={voiceButtonAccessibilityLabel}
@@ -1331,6 +1335,8 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       prompt,
     } = resolveMessageInputProps(props);
     const { isPaneFocused } = useComposerKeyboardScope();
+    const phoneMenu = props.phoneMenu;
+    const phoneComposer = phoneMenu != null;
     const mode = resolveComposerInputMode(inputMode);
     const { t } = useTranslation();
     const isCompact = useIsCompactFormFactor();
@@ -2031,11 +2037,12 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
     const voiceButtonStyle = useCallback(
       ({ hovered, pressed }: { hovered?: boolean; pressed?: boolean }) => [
         styles.voiceButton,
+        phoneComposer && styles.phoneVoiceButton,
         Boolean(hovered || pressed) && !isDictating && styles.iconButtonHovered,
         Boolean(pressed) && isDictating && styles.discPressed,
         !isDictationStartEnabled && styles.buttonDisabled,
       ],
-      [isDictating, isDictationStartEnabled],
+      [isDictating, isDictationStartEnabled, phoneComposer],
     );
 
     const handleRealtimeVoiceStop = useCallback(() => {
@@ -2046,15 +2053,17 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
     const inputWrapperCombinedStyle = useMemo(
       () => [
         styles.inputWrapper,
-        Platform.OS !== "ios" && isCompact && !isFullscreen && styles.inputWrapperCompact,
+        !isIOS && isCompact && !isFullscreen && styles.inputWrapperCompact,
         readOnly && styles.inputWrapperReadOnly,
         showFocusBorder && styles.inputWrapperFocused,
         inputWrapperStyle,
+        phoneComposer && styles.phoneWrapper,
         hasEmptyResult && { display: "none" as const },
         { opacity: surfacePresentation.input.opacity },
       ],
       [
         inputWrapperStyle,
+        phoneComposer,
         isCompact,
         isFullscreen,
         readOnly,
@@ -2084,10 +2093,11 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
     const sendButtonCombinedStyle = useCallback(
       ({ pressed }: { pressed?: boolean }) => [
         styles.sendButton,
+        phoneComposer && styles.phoneSendTarget,
         Boolean(pressed) && styles.discPressed,
         isPresentedSendDisabled && styles.buttonDisabled,
       ],
-      [isPresentedSendDisabled],
+      [isPresentedSendDisabled, phoneComposer],
     );
     const overlayContainerStyle = useMemo(
       () => [
@@ -2261,10 +2271,11 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         styles.buttonRow,
         {
           marginLeft: -composerToolbarOverhang(leadingEdge, controlSizing),
-          marginRight: -composerToolbarOverhang(trailingEdge, controlSizing),
+          marginRight:
+            -composerToolbarOverhang(trailingEdge, controlSizing) - (phoneComposer ? 4 : 0),
         },
       ],
-      [controlSizing, leadingEdge, trailingEdge],
+      [controlSizing, leadingEdge, trailingEdge, phoneComposer],
     );
     const toolbar = useMemo(
       () => (
@@ -2276,18 +2287,19 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
           ) : null}
           <View style={isFullscreen ? styles.hiddenToolbar : buttonRowStyle}>
             {/* Toolbar left: attachment button + agent controls */}
-            <View style={styles.leftButtonGroup}>
-              {!isFullscreen && (
-                <AttachmentDropdown
-                  visible={mode.showAttachments}
-                  isConnected={isConnected}
-                  disabled={disabled}
-                  attachButtonStyle={attachButtonStyle}
-                  renderAttachButtonIcon={renderAttachButtonIcon}
-                  attachmentMenuItems={attachmentMenuItems}
-                  addAttachmentLabel={t("composer.input.addAttachment")}
-                />
-              )}
+            <View style={[styles.leftButtonGroup, phoneComposer && styles.phoneLeading]}>
+              {!isFullscreen &&
+                (phoneMenu ?? (
+                  <AttachmentDropdown
+                    visible={mode.showAttachments}
+                    isConnected={isConnected}
+                    disabled={disabled}
+                    attachButtonStyle={attachButtonStyle}
+                    renderAttachButtonIcon={renderAttachButtonIcon}
+                    attachmentMenuItems={attachmentMenuItems}
+                    addAttachmentLabel={t("composer.input.addAttachment")}
+                  />
+                ))}
               {leftContent}
             </View>
 
@@ -2307,7 +2319,9 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
                   voiceMuteToggleKeys={voiceMuteToggleKeys}
                   dictationToggleKeys={dictationToggleKeys}
                 />
-                <View style={styles.trailingDisc}>{sendButton}</View>
+                <View style={phoneComposer ? styles.phoneTrailing : styles.trailingDisc}>
+                  {sendButton}
+                </View>
               </View>
             )}
           </View>
@@ -2315,6 +2329,8 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       ),
       [
         buttonRowStyle,
+        phoneMenu,
+        phoneComposer,
         isFullscreen,
         mode.showAttachments,
         isConnected,
@@ -2391,7 +2407,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         style={
           isFullscreen
             ? styles.fullscreenContainer
-            : [styles.container, Platform.OS === "ios" && isCompact && styles.inputWrapperCompact]
+            : [styles.container, isIOS && isCompact && !phoneComposer && styles.inputWrapperCompact]
         }
         testID="message-input-root"
         // The editor's native parent is its nearest stacking-context ancestor. Inline
@@ -2408,6 +2424,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         />
         <ComposerInputPresentation
           fullscreen={isFullscreen}
+          phoneComposer={phoneComposer}
           controlSizing={controlSizing}
           surface={textSurface}
           toolbar={toolbar}
@@ -2442,7 +2459,7 @@ const styles = StyleSheet.create((theme: Theme) => ({
     position: "relative",
   },
   inputWrapper: {
-    ...(Platform.OS === "ios" ? { overflow: "hidden" as const } : {}),
+    ...(isIOS ? { overflow: "hidden" as const } : {}),
     flexShrink: 1,
     flexDirection: "column",
     gap: COMPOSER_ROW_GAP,
@@ -2464,6 +2481,20 @@ const styles = StyleSheet.create((theme: Theme) => ({
   // Lifts the composer off the chat it sits under on phones.
   inputWrapperCompact: {
     ...theme.shadow.sm,
+  },
+  phoneWrapper: {
+    overflow: "visible",
+    borderColor: "transparent",
+    backgroundColor: "transparent",
+  },
+  phoneLeading: {
+    gap: theme.spacing[1],
+    paddingRight: theme.spacing[2],
+  },
+  phoneSendTarget: { minWidth: TOUCH_TARGET, height: TOUCH_TARGET },
+  phoneTrailing: { marginLeft: theme.spacing[1] },
+  phoneVoiceButton: {
+    backgroundColor: theme.colors.interactionHighlight,
   },
   // Dotted says "this surface is the same box, but there is nothing to type
   // into it" without swapping the border colour, which reads as an error state.

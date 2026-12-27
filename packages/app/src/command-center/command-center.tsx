@@ -1,3 +1,4 @@
+import { iosGroupColor } from "@/styles/ios-surfaces";
 import {
   displayKeysFor,
   getDisplayPlatform,
@@ -86,7 +87,7 @@ import { FloatingBarRow } from "@/components/ui/floating-bar";
 import { FloatingButton } from "@/components/ui/floating-action-button";
 import { SearchField } from "@/components/ui/search-field";
 import { useIsCompactFormFactor } from "@/constants/layout";
-import { isNative, isWeb } from "@/constants/platform";
+import { isIOS, isNative, isWeb } from "@/constants/platform";
 import { usesCompactBottomSheet } from "@/constants/presentation";
 import { useAggregatedAgents, type AggregatedAgent } from "@/hooks/use-aggregated-agents";
 import { useProjects } from "@/hooks/use-projects";
@@ -125,6 +126,7 @@ import {
   joinSubtitleParts,
   moveForArrowKey,
   projectCommandCenterRows,
+  resultGroupEdges,
   type CommandCenterArchivedAgentResult,
   type CommandCenterFileResult,
   type CommandCenterListDirection,
@@ -443,6 +445,7 @@ interface CommandCenterState {
   query: string;
   setQuery(query: string): void;
   rows: readonly CommandCenterListRow[];
+  rowIndexByResultId: ReadonlyMap<string, number>;
   offsets: readonly number[];
   /** Any remote search source is currently in flight (drives input spinner). */
   remoteSearchLoading: boolean;
@@ -1069,6 +1072,7 @@ function useCommandCenterState(
     query,
     setQuery: interaction.setQuery,
     rows: projection.rows,
+    rowIndexByResultId: projection.rowIndexByResultId,
     offsets: projection.offsets,
     remoteSearchLoading: filesLoading || (archivePending && !showArchivedSkeleton),
     remoteSearchLoadingLabel: filesLoading
@@ -1462,7 +1466,7 @@ function WorkspaceResultIcon({
 }) {
   const statusBucket = useWorkspaceStatus(result.serverId, result.workspaceId);
   return (
-    <StatusIcon statusBucket={statusBucket} size={16} backdrop={backdrop}>
+    <StatusIcon statusBucket={statusBucket} size={isIOS ? 20 : 16} backdrop={backdrop}>
       <DecorativeProjectIcon project={result.project} />
     </StatusIcon>
   );
@@ -1483,7 +1487,7 @@ function DecorativeProjectIcon({ project }: { project: CommandCenterWorkspaceRes
         iconDataUri={project.iconDataUri}
         initial={initial}
         projectViewKey={project.viewKey}
-        size={16}
+        size={isIOS ? 20 : 16}
         textStyle={styles.projectIconFallbackText}
       />
     </View>
@@ -1799,8 +1803,12 @@ const SectionRow = memo(function SectionRow({
   const style = useMemo(() => [styles.section, { height }], [height]);
   return (
     <View style={style}>
-      {divider ? <View style={styles.sectionDivider} /> : null}
-      {title ? <Text style={styles.sectionLabel}>{title}</Text> : null}
+      {divider && !isIOS ? <View style={styles.sectionDivider} /> : null}
+      {title ? (
+        <Text accessibilityRole="header" style={styles.sectionLabel}>
+          {title}
+        </Text>
+      ) : null}
     </View>
   );
 });
@@ -1914,7 +1922,7 @@ function CommandCenterOpen({
     }),
   );
   const listMetrics = useMemo(
-    () => getCommandCenterListMetrics(baseFontSize, isCompact),
+    () => getCommandCenterListMetrics(baseFontSize, isCompact || isIOS),
     [baseFontSize, isCompact],
   );
   const state = useCommandCenterState(
@@ -1938,13 +1946,29 @@ function CommandCenterOpen({
     [interaction],
   );
   const renderRow = useCallback(
-    (row: CommandCenterListRow) =>
-      row.kind === "section" ? (
-        <SectionRow title={row.title} divider={row.divider} height={row.height} />
-      ) : (
+    (row: CommandCenterListRow) => {
+      if (row.kind === "section") {
+        return <SectionRow title={row.title} divider={row.divider} height={row.height} />;
+      }
+      const result = (
         <CommandCenterResultRow result={row.result} height={row.height} onSelect={state.select} />
-      ),
-    [state.select],
+      );
+      if (!isIOS) return result;
+      const index = state.rowIndexByResultId.get(row.result.id);
+      if (index === undefined) return result;
+      const { top, bottom } = resultGroupEdges(
+        state.rows,
+        index,
+        showFullscreen ? "bottom-up" : "top-down",
+      );
+      return (
+        <View style={[styles.groupRow, top && styles.groupTop, bottom && styles.groupBottom]}>
+          {result}
+          {top ? null : <View pointerEvents="none" style={styles.groupRule} />}
+        </View>
+      );
+    },
+    [state.select, showFullscreen, state.rows, state.rowIndexByResultId],
   );
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<CommandCenterListRow>) => renderRow(item),
@@ -1966,7 +1990,7 @@ function CommandCenterOpen({
     }
     if (state.searchPending) return null;
     return (
-      <Text style={styles.emptyText} testID="command-center-empty">
+      <Text accessibilityLiveRegion="polite" style={styles.emptyText} testID="command-center-empty">
         {state.emptyText}
       </Text>
     );
@@ -2181,14 +2205,29 @@ function CommandCenterOpen({
               style={styles.panel}
               onPointerMove={isWeb ? interaction.pointerMoved : undefined}
             >
-              <CommandCenterSearchHeader
-                inputRef={inputRef}
-                query={state.query}
-                onChangeQuery={state.setQuery}
-                placeholder={placeholder}
-                loading={state.remoteSearchLoading}
-                loadingLabel={state.remoteSearchLoadingLabel}
-              />
+              {isIOS ? (
+                <View style={styles.header} testID="command-center-header">
+                  <CommandCenterFullscreenField
+                    inputRef={inputRef}
+                    query={state.query}
+                    onChangeQuery={state.setQuery}
+                    onSubmit={submit}
+                    onClose={state.close}
+                    placeholder={placeholder}
+                    loading={state.remoteSearchLoading}
+                    loadingLabel={state.remoteSearchLoadingLabel}
+                  />
+                </View>
+              ) : (
+                <CommandCenterSearchHeader
+                  inputRef={inputRef}
+                  query={state.query}
+                  onChangeQuery={state.setQuery}
+                  placeholder={placeholder}
+                  loading={state.remoteSearchLoading}
+                  loadingLabel={state.remoteSearchLoadingLabel}
+                />
+              )}
               <View style={styles.tabBar}>{scopeBar}</View>
               <CommandCenterRowStateProvider value={interaction}>
                 <FlatList ref={setList} {...commonListProps} />
@@ -2202,7 +2241,7 @@ function CommandCenterOpen({
 }
 
 export const CommandCenter = withUnistyles(CommandCenterView, (theme: Theme) => ({
-  baseFontSize: theme.fontSize.base,
+  baseFontSize: commandCenterBodySize(theme),
 }));
 
 function CommandCenterTabPills({
@@ -2283,7 +2322,7 @@ function CommandCenterTabPills({
     >
       <SegmentedControl
         variant="pills"
-        size="sm"
+        size={isIOS ? "md" : "sm"}
         options={options}
         value={value}
         onValueChange={onValueChange}
@@ -2343,6 +2382,7 @@ function CommandCenterFullscreenField({
   onChangeQuery,
   onSubmit,
   onClose,
+  placeholder,
   loading,
   loadingLabel,
 }: {
@@ -2351,6 +2391,7 @@ function CommandCenterFullscreenField({
   onChangeQuery: (query: string) => void;
   onSubmit: () => void;
   onClose: () => void;
+  placeholder?: string;
   loading: boolean;
   loadingLabel: string;
 }) {
@@ -2369,7 +2410,7 @@ function CommandCenterFullscreenField({
         value={query}
         onChangeText={onChangeQuery}
         onSubmitEditing={onSubmit}
-        placeholder={t("common.placeholders.search")}
+        placeholder={placeholder ?? t("common.placeholders.search")}
         clearAccessibilityLabel={t("shell.commandCenter.clearSearch")}
         autoFocus
         trailing={loadingIndicator}
@@ -2400,6 +2441,11 @@ function SearchLoadingIndicator({ loading, label }: { loading: boolean; label: s
   );
 }
 
+// Both virtual lists need exactly the same line metrics as the rendered rows.
+function commandCenterBodySize(theme: Theme): number {
+  return isIOS ? Math.max(theme.fontSize.base, 17) : theme.fontSize.base;
+}
+
 const styles = StyleSheet.create((theme) => ({
   overlay: {
     flex: 1,
@@ -2413,9 +2459,10 @@ const styles = StyleSheet.create((theme) => ({
     height: 560,
     maxWidth: "92%",
     maxHeight: "80%",
-    borderWidth: 1,
+    borderWidth: isIOS ? 0 : 1,
     borderColor: theme.colors.border,
-    borderRadius: theme.borderRadius.lg,
+    borderRadius: isIOS ? 26 : theme.borderRadius.lg,
+    ...(isIOS ? { borderCurve: "continuous" as const, paddingBottom: theme.spacing[4] } : {}),
     overflow: "hidden",
     backgroundColor: theme.colors.surface0,
     ...theme.shadow.lg,
@@ -2423,7 +2470,7 @@ const styles = StyleSheet.create((theme) => ({
   header: {
     paddingHorizontal: theme.spacing[4],
     paddingVertical: theme.spacing[3],
-    borderBottomWidth: 1,
+    borderBottomWidth: isIOS ? 0 : 1,
     borderBottomColor: theme.colors.border,
   },
   // Below the divider, above the list. Holds either the root tab pills or the active sub-list's
@@ -2455,7 +2502,7 @@ const styles = StyleSheet.create((theme) => ({
     color: theme.colors.foreground,
   },
   input: {
-    fontSize: theme.fontSize.base,
+    fontSize: commandCenterBodySize(theme),
     paddingVertical: theme.spacing[1],
     color: theme.colors.foreground,
     outlineWidth: 0,
@@ -2466,11 +2513,27 @@ const styles = StyleSheet.create((theme) => ({
   results: { flex: 1 },
   // Sections and rows take their height from list-metrics; these styles only place content in it.
   section: { justifyContent: "flex-end" },
+  groupRow: {
+    backgroundColor: iosGroupColor(theme),
+    marginHorizontal: theme.spacing[4],
+    borderCurve: "continuous",
+    overflow: "hidden",
+  },
+  groupTop: { borderTopLeftRadius: 20, borderTopRightRadius: 20 },
+  groupBottom: { borderBottomLeftRadius: 20, borderBottomRightRadius: 20 },
+  groupRule: {
+    position: "absolute",
+    top: 0,
+    start: theme.spacing[4] + 20 + theme.spacing[3],
+    end: theme.spacing[4],
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: theme.colors.border,
+  },
   sectionLabel: {
-    paddingHorizontal: theme.spacing[4],
+    paddingHorizontal: isIOS ? theme.spacing[8] : theme.spacing[4],
     paddingBottom: COMMAND_CENTER_SECTION_GAP,
-    fontSize: theme.fontSize.sm,
-    lineHeight: getCommandCenterLineHeight("sectionLabel", theme.fontSize.base),
+    fontSize: isIOS ? Math.max(theme.fontSize.sm, 14) : theme.fontSize.sm,
+    lineHeight: getCommandCenterLineHeight("sectionLabel", commandCenterBodySize(theme)),
     color: theme.colors.foregroundMuted,
   },
   sectionDivider: {
@@ -2561,30 +2624,30 @@ const styles = StyleSheet.create((theme) => ({
   },
   title: {
     color: theme.colors.foreground,
-    fontSize: theme.fontSize.base,
-    lineHeight: getCommandCenterLineHeight("title", theme.fontSize.base),
+    fontSize: commandCenterBodySize(theme),
+    lineHeight: getCommandCenterLineHeight("title", commandCenterBodySize(theme)),
     flexShrink: 1,
     minWidth: 0,
   },
   titleSingleLine: {
     color: theme.colors.foreground,
-    fontSize: theme.fontSize.base,
-    lineHeight: getCommandCenterLineHeight("singleLine", theme.fontSize.base),
+    fontSize: commandCenterBodySize(theme),
+    lineHeight: getCommandCenterLineHeight("singleLine", commandCenterBodySize(theme)),
     flexShrink: 1,
     minWidth: 0,
   },
   fileLine: {
     flex: 1,
     minWidth: 0,
-    fontSize: theme.fontSize.base,
-    lineHeight: getCommandCenterLineHeight("singleLine", theme.fontSize.base),
+    fontSize: commandCenterBodySize(theme),
+    lineHeight: getCommandCenterLineHeight("singleLine", commandCenterBodySize(theme)),
   },
   fileName: { color: theme.colors.foreground },
   filePath: { color: theme.colors.foregroundMuted },
   subtitle: {
     color: theme.colors.foregroundMuted,
-    fontSize: theme.fontSize.sm,
-    lineHeight: getCommandCenterLineHeight("subtitle", theme.fontSize.base),
+    fontSize: isIOS ? Math.max(theme.fontSize.sm, 14) : theme.fontSize.sm,
+    lineHeight: getCommandCenterLineHeight("subtitle", commandCenterBodySize(theme)),
   },
   subtitleLine: { flexDirection: "row", minWidth: 0 },
   subtitleText: { flexShrink: 1, minWidth: 0 },
@@ -2595,19 +2658,19 @@ const styles = StyleSheet.create((theme) => ({
     alignItems: "center",
     gap: theme.spacing[1.5],
     minWidth: 0,
-    height: getCommandCenterLineHeight("agent", theme.fontSize.base),
+    height: getCommandCenterLineHeight("agent", commandCenterBodySize(theme)),
   },
   agentLineIcon: { width: 12, alignItems: "center", justifyContent: "center" },
   iconSlot: {
-    width: 16,
-    height: getCommandCenterLineHeight("singleLine", theme.fontSize.base),
+    width: isIOS ? 20 : 16,
+    height: getCommandCenterLineHeight("singleLine", commandCenterBodySize(theme)),
     alignItems: "center",
     justifyContent: "center",
   },
   iconSlotMultiLine: {
-    height: getCommandCenterLineHeight("title", theme.fontSize.base),
+    height: getCommandCenterLineHeight("title", commandCenterBodySize(theme)),
   },
-  projectIconFallbackText: { fontSize: 9 },
+  projectIconFallbackText: { fontSize: isIOS ? 11 : 9 },
   rowTrailing: {
     flexDirection: "row",
     alignItems: "center",
@@ -2617,8 +2680,8 @@ const styles = StyleSheet.create((theme) => ({
   },
   rowValue: {
     color: theme.colors.foregroundMuted,
-    fontSize: theme.fontSize.sm,
-    lineHeight: getCommandCenterLineHeight("singleLine", theme.fontSize.base),
+    fontSize: isIOS ? Math.max(theme.fontSize.sm, 14) : theme.fontSize.sm,
+    lineHeight: getCommandCenterLineHeight("singleLine", commandCenterBodySize(theme)),
     flexShrink: 1,
     minWidth: 0,
   },
@@ -2639,8 +2702,8 @@ const styles = StyleSheet.create((theme) => ({
   },
   breadcrumbGroup: {
     color: theme.colors.foregroundMuted,
-    fontSize: theme.fontSize.base,
-    lineHeight: getCommandCenterLineHeight("singleLine", theme.fontSize.base),
+    fontSize: commandCenterBodySize(theme),
+    lineHeight: getCommandCenterLineHeight("singleLine", commandCenterBodySize(theme)),
     flexShrink: 0,
   },
   emptyText: {
@@ -2648,19 +2711,19 @@ const styles = StyleSheet.create((theme) => ({
     paddingVertical: theme.spacing[6],
     textAlign: "center",
     color: theme.colors.foregroundMuted,
-    fontSize: theme.fontSize.base,
+    fontSize: commandCenterBodySize(theme),
   },
   remoteSearchFooter: {
     paddingHorizontal: theme.spacing[4],
     paddingVertical: COMMAND_CENTER_SECTION_GAP,
-    fontSize: theme.fontSize.sm,
-    lineHeight: getCommandCenterLineHeight("sectionLabel", theme.fontSize.base),
+    fontSize: isIOS ? Math.max(theme.fontSize.sm, 14) : theme.fontSize.sm,
+    lineHeight: getCommandCenterLineHeight("sectionLabel", commandCenterBodySize(theme)),
     color: theme.colors.foregroundMuted,
   },
   errorText: {
     paddingHorizontal: theme.spacing[4],
     paddingVertical: theme.spacing[3],
     color: theme.colors.statusDanger,
-    fontSize: theme.fontSize.base,
+    fontSize: commandCenterBodySize(theme),
   },
 }));

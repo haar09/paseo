@@ -227,6 +227,7 @@ export function useMarkdownSource(
   const pendingImages = new Set(sources.filter((_source, index) => statuses[index] === "pending"));
   return {
     markdown: prepared.render(resolved, unavailableImages, pendingImages),
+    firstImage: sources.length ? { status: statuses[0], uri: displayUrls[0] } : null,
     linkRecognition: prepared.linkRecognition,
     linkSource: prepared.linkSource,
     isBuiltInLink: prepared.isBuiltInLink,

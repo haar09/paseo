@@ -2,6 +2,7 @@ import { sidebarMetrics, SIDEBAR_CONTENT_END_INSET } from "@/components/sidebar/
 import { useWorkspaceRowPress } from "../../../../../modules/paseo-press-feedback";
 import { memo, useCallback, useMemo, useState, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
+import { isIOS } from "@/constants/platform";
 import { View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 
@@ -292,6 +293,8 @@ function SidebarWorkspaceRowInner({
   const trailing = useSidebarWorkspaceTrailing();
   const isEditingTitle = titleEditor !== null;
   const disableDrag = isEditingTitle || isSelectionMode;
+  // Draggable lists reserve the press-and-hold gesture for reordering.
+  const longPressMenu = isIOS && !drag;
 
   const interaction = useLongPressDragInteraction({
     drag: disableDrag ? undefined : drag,
@@ -364,6 +367,7 @@ function SidebarWorkspaceRowInner({
           selected: rowSelected,
           isHovered,
           isDragging,
+          spacious: isIOS,
         });
         const backdrop = getSidebarRowBackdrop({
           isDragging,
@@ -380,6 +384,7 @@ function SidebarWorkspaceRowInner({
             {...hoverHandlers}
           >
             <SidebarWorkspaceContextMenu
+              longPressMenu={longPressMenu}
               contextMenuOpen={contextMenuOpen}
               onContextMenuOpenChange={onContextMenuOpenChange}
               workspace={workspace}
@@ -434,7 +439,7 @@ function SidebarWorkspaceRowInner({
                 reserveIdleStatusIndicatorSpace={reserveIdleStatusIndicatorSpace}
                 titleEditor={titleEditor}
               >
-                {renderSlot ? (
+                {renderSlot && !(longPressMenu && showKebabInSlot) ? (
                   <SidebarWorkspaceActionSlot
                     workspace={workspace}
                     backdrop={backdrop}
@@ -569,13 +574,16 @@ function getSidebarWorkspaceRowStyle({
   selected,
   isHovered,
   isDragging,
+  spacious,
 }: {
   selected: boolean;
   isHovered: boolean;
   isDragging: boolean;
+  spacious: boolean;
 }) {
   return [
     styles.workspaceRow,
+    spacious && styles.spaciousRow,
     isHovered && styles.workspaceRowHovered,
     selected && styles.sidebarRowSelected,
     isDragging && styles.workspaceRowDragging,
@@ -600,6 +608,13 @@ const styles = StyleSheet.create((theme) => {
       justifyContent: "center",
       gap: theme.spacing[1],
       userSelect: "none",
+    },
+    spaciousRow: {
+      minHeight: metrics.titleLine + theme.spacing[8],
+      paddingVertical: metrics.rowPadding + theme.spacing[1],
+      paddingLeft: theme.spacing[3],
+      borderRadius: theme.borderRadius["2xl"],
+      borderCurve: "continuous",
     },
     workspaceRowHovered: {
       backgroundColor: theme.colors.surfaceSidebarHover,

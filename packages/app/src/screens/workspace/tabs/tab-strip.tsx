@@ -28,7 +28,8 @@ import type {
   DraggableListDragHandleProps,
   DraggableRenderItemInfo,
 } from "@/components/draggable-list.types";
-import { isNative, isWeb } from "@/constants/platform";
+import { PillSurface } from "@/components/ui/pill-surface";
+import { isIOS, isNative, isWeb } from "@/constants/platform";
 import { useRevealsWithoutHover } from "@/hooks/hover-reveal";
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -74,7 +75,8 @@ import {
 const INLINE_ADD_BUTTON_RESERVED_WIDTH = controlHeightForLayout("sm", false) + SPACING[1] * 2;
 const PANE_SPLIT_ACTIONS_HORIZONTAL_PADDING = 2;
 const PANE_SPLIT_ACTIONS_OUTER_MARGIN =
-  paneContentToolbarTrailingPadding(false, "glyph") - PANE_SPLIT_ACTIONS_HORIZONTAL_PADDING;
+  (isIOS ? SPACING[4] : paneContentToolbarTrailingPadding(false, "glyph")) -
+  PANE_SPLIT_ACTIONS_HORIZONTAL_PADDING;
 const PANE_SPLIT_ACTIONS_RESERVED_WIDTH =
   smallIconButtonChromeFrameSize(false) +
   PANE_SPLIT_ACTIONS_HORIZONTAL_PADDING * 2 +
@@ -83,16 +85,17 @@ const PANE_MAXIMIZE_ACTION_RESERVED_WIDTH = smallIconButtonChromeFrameSize(false
 const EXIT_FOCUS_MODE_RESERVED_WIDTH = smallIconButtonChromeFrameSize(false) + SPACING[0.5] * 2 + 1;
 // Tabs and the adjacent New Tab trigger are one control family. Keep their outer box and corner
 // token identical; only their horizontal sizing differs (content-width chip versus square icon).
-const TAB_CHIP_HORIZONTAL_PADDING = 8;
-const TAB_CHIP_GAP = 4;
-const TAB_ROW_PADDING_HORIZONTAL = 4;
-const TAB_ICON_WIDTH = 14;
+const TAB_CHIP_HORIZONTAL_PADDING = isIOS ? 12 : 8;
+const TAB_CHIP_GAP = isIOS ? 6 : 4;
+const TAB_ROW_PADDING_HORIZONTAL = isIOS ? 12 : 4;
+const TAB_ICON_WIDTH = isIOS ? 16 : 14;
 const TAB_DROP_INDICATOR_WIDTH = 4;
 const TAB_MODIFIED_DOT_SIZE = 8;
 // The tab rail only renders in the wide layout, so the device alone picks its glyph size.
 const TAB_RAIL_GLYPH_SIZE = paneContentToolbarIconSize(false);
-const TAB_MIN_WIDTH = 64;
-const TAB_MAX_WIDTH = 160;
+// Accommodate the Files / Changes pair with its 16pt icon, 8pt gap and 24pt of pill insets.
+const TAB_MIN_WIDTH = isIOS ? 112 : 64;
+const TAB_MAX_WIDTH = isIOS ? 232 : 160;
 
 const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
 const ThemedX = withUnistyles(X);
@@ -124,7 +127,7 @@ function WorkspaceNewTabButton({
         label={tooltipText}
         shortcut={shortcutKeys}
         testID="workspace-new-tab-button"
-        style={placement === "inline" ? styles.inlineNewTabButton : undefined}
+        style={isIOS || placement === "inline" ? styles.inlineNewTabButton : undefined}
       >
         <ThemedPlus size={TAB_RAIL_GLYPH_SIZE} uniProps={extraMutedColorMapping} />
       </ToolbarButton>
@@ -393,7 +396,12 @@ function TabHandleContent({
   return (
     <View style={styles.tabHandle} dataSet={tabHandleDataSet}>
       <View style={styles.tabIcon}>
-        <WorkspaceTabIcon presentation={presentation} active={isHighlighted} backdrop={backdrop} />
+        <WorkspaceTabIcon
+          presentation={presentation}
+          active={isHighlighted}
+          size={TAB_ICON_WIDTH}
+          backdrop={backdrop}
+        />
       </View>
       {presentation.titleState === "loading" ? (
         <View style={tabLabelSkeletonStyle} />
@@ -423,6 +431,18 @@ const TabRowHover = createContext<{
   pointer: React.RefObject<TabPointer | null>;
   tabCount: number;
 } | null>(null);
+
+function TabGlass({ filled }: { filled: boolean }) {
+  if (!isIOS || !filled) return null;
+  return (
+    <PillSurface
+      style={styles.tabGlass}
+      pointerEvents="none"
+      floating={false}
+      interactive={false}
+    />
+  );
+}
 
 function TabChip({
   tab,
@@ -502,10 +522,11 @@ function TabChip({
   const tabChipStyle = useCallback(
     () => [
       styles.tab,
-      isFilled && styles.tabFill(chipBackdrop),
+      isFilled && !isIOS && styles.tabFill(chipBackdrop),
+      isIOS && showCloseControl && styles.tabWithClose,
       isWeb && isDragging && ({ cursor: "grabbing" } as object),
     ],
-    [chipBackdrop, isDragging, isFilled],
+    [chipBackdrop, isDragging, isFilled, showCloseControl],
   );
 
   const handleTabPointerEnter = useCallback(() => {
@@ -569,6 +590,7 @@ function TabChip({
               accessibilityState={tabAccessibilityState}
               aria-selected={isActive}
             >
+              <TabGlass filled={isFilled} />
               <TabHandleContent
                 presentation={presentation}
                 isHighlighted={isHighlighted}
@@ -598,7 +620,7 @@ function TabChip({
               showCloseControl ? styles.tabTrailingOverlayShown : styles.tabTrailingOverlayHidden,
             ]}
           >
-            <TrailingActionScrim backdrop={chipBackdrop} />
+            {isIOS ? null : <TrailingActionScrim backdrop={chipBackdrop} />}
             <Pressable
               {...(closeButtonDragBlockers as object | undefined)}
               testID={getCloseButtonTestId(tab)}
@@ -614,14 +636,14 @@ function TabChip({
                 if (isClosingTab) {
                   return (
                     <ThemedLoadingSpinner
-                      size={12}
+                      size={isIOS ? 14 : 12}
                       uniProps={highlighted ? foregroundColorMapping : mutedColorMapping}
                     />
                   );
                 }
                 return (
                   <ThemedX
-                    size={12}
+                    size={isIOS ? 14 : 12}
                     uniProps={highlighted ? foregroundColorMapping : mutedColorMapping}
                   />
                 );
@@ -984,7 +1006,7 @@ const styles = StyleSheet.create((theme) => ({
   tabsContainer: {
     minWidth: 0,
     height: WORKSPACE_SECONDARY_HEADER_HEIGHT,
-    borderBottomWidth: 1,
+    borderBottomWidth: isIOS ? 0 : 1,
     borderBottomColor: theme.colors.border,
     backgroundColor: theme.colors.surface0,
     flexDirection: "row",
@@ -992,7 +1014,7 @@ const styles = StyleSheet.create((theme) => ({
     overflow: "visible",
   },
   tabsContainerSidebar: {
-    backgroundColor: theme.colors.surfaceSidebar,
+    backgroundColor: isIOS ? theme.colors.surface0 : theme.colors.surfaceSidebar,
   },
   tabsScroll: {
     minWidth: 0,
@@ -1034,6 +1056,12 @@ const styles = StyleSheet.create((theme) => ({
   inlineNewTabButton: {
     width: CONTROL_HEIGHTS.sm,
     height: CONTROL_HEIGHTS.sm,
+    ...(isIOS
+      ? {
+          borderRadius: theme.borderRadius.full,
+          backgroundColor: theme.colors.interactionHighlight,
+        }
+      : {}),
   },
   paneSplitActions: {
     paddingHorizontal: PANE_SPLIT_ACTIONS_HORIZONTAL_PADDING,
@@ -1042,7 +1070,8 @@ const styles = StyleSheet.create((theme) => ({
   tab: {
     height: CONTROL_HEIGHTS.sm,
     paddingHorizontal: TAB_CHIP_HORIZONTAL_PADDING,
-    borderRadius: theme.borderRadius.md,
+    justifyContent: isIOS ? "center" : "flex-start",
+    borderRadius: isIOS ? theme.borderRadius.full : theme.borderRadius.md,
     flexDirection: "row",
     alignItems: "center",
     gap: theme.spacing[1],
@@ -1056,6 +1085,16 @@ const styles = StyleSheet.create((theme) => ({
   tabFill: (backdrop: SurfaceBackdrop) => ({
     backgroundColor: theme.colors[backdrop],
   }),
+  tabGlass: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: theme.borderRadius.full,
+  },
+  // Touch always exposes the close control. Reserve its width so the title never runs under it.
+  tabWithClose: { paddingRight: 36 },
   tabHoverFrame: {
     position: "relative",
     flexDirection: "row",
@@ -1072,7 +1111,7 @@ const styles = StyleSheet.create((theme) => ({
   tabHandle: {
     flexDirection: "row",
     alignItems: "center",
-    gap: theme.spacing[1],
+    gap: isIOS ? theme.spacing[2] : theme.spacing[1],
     flexShrink: 1,
     minWidth: 0,
     userSelect: "none",
@@ -1106,7 +1145,7 @@ const styles = StyleSheet.create((theme) => ({
     flexShrink: 1,
     minWidth: 0,
     color: theme.colors.foregroundMuted,
-    fontSize: theme.fontSize.base,
+    fontSize: isIOS ? theme.fontSize.content : theme.fontSize.base,
     fontWeight: theme.fontWeight.normal,
     userSelect: "none",
   },
@@ -1145,9 +1184,9 @@ const styles = StyleSheet.create((theme) => ({
   tabCloseButton: {
     position: "absolute",
     right: 4,
-    width: 18,
-    height: 18,
-    borderRadius: theme.borderRadius.sm,
+    width: isIOS ? 30 : 18,
+    height: isIOS ? 30 : 18,
+    borderRadius: isIOS ? theme.borderRadius.full : theme.borderRadius.sm,
     alignItems: "center",
     justifyContent: "center",
     zIndex: 1,
