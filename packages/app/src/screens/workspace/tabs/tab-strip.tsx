@@ -108,6 +108,12 @@ const TAB_ROW_PADDING_HORIZONTAL = isIOS ? 12 : 4;
 const TAB_ICON_WIDTH = isIOS ? 16 : 14;
 const TAB_DROP_INDICATOR_WIDTH = 4;
 const TAB_MODIFIED_DOT_SIZE = 8;
+const TAB_CLOSE_BUTTON_SIZE = isIOS ? 30 : 18;
+const TAB_CLOSE_BUTTON_RIGHT = 4;
+// When the close button stays visible without hover, reserve its width plus one internal gap so
+// short labels and the modified dot stop before the button instead of sitting underneath it.
+const TAB_CLOSE_OVERLAY_RESERVED_WIDTH = TAB_CLOSE_BUTTON_RIGHT + TAB_CLOSE_BUTTON_SIZE;
+const TAB_CLOSE_RESERVED_PADDING_RIGHT = TAB_CLOSE_OVERLAY_RESERVED_WIDTH + SPACING[1];
 // The tab rail only renders in the wide layout, so the device alone picks its glyph size.
 const TAB_RAIL_GLYPH_SIZE = paneContentToolbarIconSize(false);
 // Accommodate the Files / Changes pair with its 16pt icon, 8pt gap and 24pt of pill insets.
@@ -177,9 +183,9 @@ function WorkspacePaneToolbarActions({
   onTogglePaneMaximized?: () => void;
 }) {
   const { t } = useTranslation();
-  const splitRightKeys = useShortcutKeys("paseo/workspace.pane.split.right");
-  const splitDownKeys = useShortcutKeys("paseo/workspace.pane.split.down");
-  const maximizeKeys = useShortcutKeys("paseo/workspace.pane.maximize.toggle");
+  const splitRightKeys = useShortcutKeys("paseo.workspace.pane.split.right");
+  const splitDownKeys = useShortcutKeys("paseo.workspace.pane.split.down");
+  const maximizeKeys = useShortcutKeys("paseo.workspace.pane.maximize.toggle");
   const splitActionsVisible = showSplitActions && Boolean(onSplitRight && onSplitDown);
   const splitRightLeading = useMemo(
     () => <ThemedColumns2 size={TAB_RAIL_GLYPH_SIZE} uniProps={extraMutedColorMapping} />,
@@ -275,7 +281,7 @@ function WorkspaceExitFocusModeButton({
   onPress: () => void;
 }) {
   const { t } = useTranslation();
-  const focusModeKeys = useShortcutKeys("paseo/workspace.focus.toggle");
+  const focusModeKeys = useShortcutKeys("paseo.workspace.focus.toggle");
   if (!visible) {
     return null;
   }
@@ -511,15 +517,16 @@ function TabChip({
   });
   const showCloseButton = allowCloseButton && presentation.showCloseButton;
   const showCloseControl = showCloseButton && (hovered || revealsWithoutHover || isClosingTab);
+  const reserveCloseButtonSpace = isIOS ? showCloseControl : showCloseButton && revealsWithoutHover;
 
   const tabChipStyle = useCallback(
     () => [
       styles.tab,
+      reserveCloseButtonSpace && styles.tabWithReservedCloseButton,
       isFilled && !isIOS && styles.tabFill(chipBackdrop),
-      isIOS && showCloseControl && styles.tabWithClose,
       isWeb && isDragging && ({ cursor: "grabbing" } as object),
     ],
-    [chipBackdrop, isDragging, isFilled, showCloseControl],
+    [chipBackdrop, isDragging, isFilled, reserveCloseButtonSpace],
   );
 
   const handleTabPointerEnter = useCallback(() => {
@@ -608,10 +615,16 @@ function TabChip({
             pointerEvents={showCloseControl ? "box-none" : "none"}
             style={[
               styles.tabTrailingOverlay,
+              reserveCloseButtonSpace && styles.tabTrailingOverlayReserved,
               showCloseControl ? styles.tabTrailingOverlayShown : styles.tabTrailingOverlayHidden,
             ]}
           >
-            {isIOS ? null : <TrailingActionScrim backdrop={chipBackdrop} />}
+            {isIOS || reserveCloseButtonSpace ? null : (
+              <TrailingActionScrim
+                backdrop={chipBackdrop}
+                testID={`tab-trailing-scrim-${testIdentity}`}
+              />
+            )}
             <Pressable
               {...(CLOSE_BUTTON_DRAG_BLOCKERS as object)}
               testID={getCloseButtonTestId(tab)}
@@ -801,7 +814,7 @@ export function TabStrip({
 }: TabStripProps) {
   const isCompact = useIsCompactFormFactor();
   const panelActive = useRetainedPanelActive();
-  const newTabKeys = useShortcutKeys("paseo/workspace.tab.menu.open");
+  const newTabKeys = useShortcutKeys("paseo.workspace.tab.menu.open");
   const tabDrag = useWorkspaceTabDrag();
 
   const layoutMetrics = useMemo(
@@ -1160,7 +1173,8 @@ const styles = StyleSheet.create((theme) => ({
   },
   tab: {
     height: CONTROL_HEIGHTS.sm,
-    paddingHorizontal: TAB_CHIP_HORIZONTAL_PADDING,
+    paddingLeft: TAB_CHIP_HORIZONTAL_PADDING,
+    paddingRight: TAB_CHIP_HORIZONTAL_PADDING,
     justifyContent: isIOS ? "center" : "flex-start",
     borderRadius: isIOS ? theme.borderRadius.full : theme.borderRadius.md,
     flexDirection: "row",
@@ -1173,6 +1187,10 @@ const styles = StyleSheet.create((theme) => ({
     minWidth: TAB_MIN_WIDTH,
     userSelect: "none",
   },
+  // Touch always exposes the close control. Reserve its width so the title never runs under it.
+  tabWithReservedCloseButton: {
+    paddingRight: isIOS ? 36 : TAB_CLOSE_RESERVED_PADDING_RIGHT,
+  },
   tabFill: (backdrop: SurfaceBackdrop) => ({
     backgroundColor: theme.colors[backdrop],
   }),
@@ -1184,8 +1202,6 @@ const styles = StyleSheet.create((theme) => ({
     bottom: 0,
     borderRadius: theme.borderRadius.full,
   },
-  // Touch always exposes the close control. Reserve its width so the title never runs under it.
-  tabWithClose: { paddingRight: 36 },
   tabHoverFrame: {
     position: "relative",
     flexDirection: "row",
@@ -1258,6 +1274,9 @@ const styles = StyleSheet.create((theme) => ({
     zIndex: 2,
     overflow: "hidden",
   },
+  tabTrailingOverlayReserved: {
+    width: TAB_CLOSE_OVERLAY_RESERVED_WIDTH,
+  },
   tabTrailingOverlayShown: {
     opacity: 1,
   },
@@ -1266,9 +1285,9 @@ const styles = StyleSheet.create((theme) => ({
   },
   tabCloseButton: {
     position: "absolute",
-    right: 4,
-    width: isIOS ? 30 : 18,
-    height: isIOS ? 30 : 18,
+    right: TAB_CLOSE_BUTTON_RIGHT,
+    width: TAB_CLOSE_BUTTON_SIZE,
+    height: TAB_CLOSE_BUTTON_SIZE,
     borderRadius: isIOS ? theme.borderRadius.full : theme.borderRadius.sm,
     alignItems: "center",
     justifyContent: "center",

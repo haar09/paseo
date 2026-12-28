@@ -300,7 +300,6 @@ function WorkspaceHeaderMenuCollapsedDesktop({
 }) {
   const gitMenu = useWorkspaceGitMenuPage({
     serverId: workspace.serverId,
-    workspaceId: workspace.workspaceId,
     cwd: collapsedAccessories.cwd,
   });
   const openInEditorMenu = useWorkspaceOpenInEditorMenuPage({
@@ -519,7 +518,7 @@ export function WorkspaceHeaderMenuMobileContent({
   const pluginMenu = usePluginWorkspaceMenu(serverId, workspaceId);
   const archivedAgents = useArchivedAgentsMenu(workspace);
   const accountMenu = useChatAccountMenu(workspace.serverId, workspace.workspaceId, activeAgentId);
-  const reopenShortcutKeys = useShortcutKeys("paseo/workspace.tab.reopen-closed");
+  const reopenShortcutKeys = useShortcutKeys("paseo.workspace.tab.reopen-closed");
   const reopenShortcut = useMemo(
     () => (reopenShortcutKeys ? <Shortcut chord={reopenShortcutKeys} /> : undefined),
     [reopenShortcutKeys],
