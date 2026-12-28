@@ -471,6 +471,8 @@ export const en = {
       closeImage: "Close image",
       sharePhoto: "Save or share image",
       sharePhotoFailed: "Couldn’t save or share the image",
+      saveVideo: "Save video",
+      saveVideoFailed: "Couldn’t save the video.",
       loadVideo: "Play video",
       videoRetry: "Video unavailable · Retry",
       imageLoadFailed: "Couldn't load image",

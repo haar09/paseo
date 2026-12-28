@@ -161,7 +161,7 @@ module.exports = ({ config } = {}) => {
       infoPlist: {
         NSMicrophoneUsageDescription: "This app needs access to the microphone for voice commands.",
         NSPhotoLibraryAddUsageDescription:
-          "Save photos from your conversations to your photo library.",
+          "Save photos and videos from Paseo to your photo library.",
         ITSAppUsesNonExemptEncryption: false,
       },
       bundleIdentifier: variant.packageId,

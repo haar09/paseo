@@ -472,6 +472,8 @@ export const zhCN: TranslationResources = {
       closeImage: "关闭图片",
       sharePhoto: "保存或分享图片",
       sharePhotoFailed: "无法保存或分享图片",
+      saveVideo: "保存视频",
+      saveVideoFailed: "无法保存视频。",
       loadVideo: "播放视频",
       videoRetry: "视频不可用 · 重试",
       imageLoadFailed: "无法加载图片",

@@ -476,6 +476,8 @@ export const es: TranslationResources = {
       closeImage: "Cerrar imagen",
       sharePhoto: "Guardar o compartir imagen",
       sharePhotoFailed: "No se pudo guardar ni compartir la imagen",
+      saveVideo: "Guardar vídeo",
+      saveVideoFailed: "No se pudo guardar el vídeo.",
       loadVideo: "Reproducir vídeo",
       videoRetry: "Vídeo no disponible · Reintentar",
       imageLoadFailed: "No se pudo cargar la imagen",

@@ -1,3 +1,5 @@
+import { SaveVideoButton } from "@/components/save-video-button";
+import { isIOS } from "@/constants/platform";
 import { useEvent } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect } from "react";
@@ -31,6 +33,14 @@ export function MediaPlayer({ url, name, video, onError }: MediaPlayerProps) {
       fullscreenOptions={video ? fullscreenEnabled : fullscreenDisabled}
     />
   );
+  if (video && isIOS) {
+    return (
+      <View style={styles.container}>
+        {controls}
+        <SaveVideoButton name={name} source={url} />
+      </View>
+    );
+  }
   if (video) return controls;
   return (
     <View style={styles.center}>
@@ -43,6 +53,7 @@ export function MediaPlayer({ url, name, video, onError }: MediaPlayerProps) {
 }
 
 const styles = StyleSheet.create((theme) => ({
+  container: { flex: 1, minHeight: 0 },
   video: { flex: 1, minHeight: 0 },
   audio: {
     width: "100%",

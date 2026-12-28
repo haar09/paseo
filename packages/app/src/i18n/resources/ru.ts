@@ -480,6 +480,8 @@ export const ru: TranslationResources = {
       closeImage: "Закрыть изображение",
       sharePhoto: "Сохранить изображение или поделиться им",
       sharePhotoFailed: "Не удалось сохранить изображение или поделиться им",
+      saveVideo: "Сохранить видео",
+      saveVideoFailed: "Не удалось сохранить видео.",
       loadVideo: "Воспроизвести видео",
       videoRetry: "Видео недоступно · Повторить",
       imageLoadFailed: "Не удалось загрузить изображение",

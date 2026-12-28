@@ -480,6 +480,8 @@ export const ar: TranslationResources = {
       closeImage: "إغلاق الصورة",
       sharePhoto: "حفظ الصورة أو مشاركتها",
       sharePhotoFailed: "تعذّر حفظ الصورة أو مشاركتها",
+      saveVideo: "حفظ الفيديو",
+      saveVideoFailed: "تعذّر حفظ الفيديو.",
       loadVideo: "تشغيل الفيديو",
       videoRetry: "الفيديو غير متاح · إعادة المحاولة",
       imageLoadFailed: "تعذر تحميل الصورة",

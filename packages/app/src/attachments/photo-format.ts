@@ -1,4 +1,4 @@
-import { getFileNameFromPath } from "./utils";
+import { mediaFileName } from "./media-file-name";
 
 interface PhotoFormat {
   extension: string;
@@ -29,12 +29,6 @@ export function photoFormat(header: Uint8Array): PhotoFormat | null {
   return null;
 }
 
-/** A Markdown label can include paths, URL parameters or text that looks like an extension. */
 export function photoName(fileName: string | null | undefined, format: PhotoFormat): string {
-  const name = getFileNameFromPath(fileName?.split(/[?#]/, 1)[0]) ?? "";
-  const stem = name
-    .replace(/\.[^.]*$/, "")
-    .replace(/[^\p{L}\p{M}\p{N} _-]/gu, "_")
-    .trim();
-  return `${stem.slice(0, 60) || "Paseo"}.${format.extension}`;
+  return mediaFileName(fileName, format.extension);
 }

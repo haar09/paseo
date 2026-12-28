@@ -475,6 +475,8 @@ export const ja: TranslationResources = {
       closeImage: "画像を閉じる",
       sharePhoto: "画像を保存または共有",
       sharePhotoFailed: "画像を保存または共有できませんでした",
+      saveVideo: "ビデオを保存",
+      saveVideoFailed: "ビデオを保存できませんでした。",
       loadVideo: "動画を再生",
       videoRetry: "動画を再生できません · 再試行",
       imageLoadFailed: "画像を読み込めませんでした",

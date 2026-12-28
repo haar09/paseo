@@ -1,3 +1,5 @@
+import { VIDEO_LIMIT } from "@/attachments/video-format";
+import { SaveVideoButton } from "@/components/save-video-button";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { useEvent } from "expo";
 import { File, Paths } from "expo-file-system";
@@ -9,7 +11,7 @@ import { useTranslation } from "react-i18next";
 import Play from "lucide-react-native/icons/play";
 import { useRetainedPanelActive } from "@/components/retained-panel";
 import { formatFileSize } from "@/utils/format-file-size";
-import { readReplyVideo, REPLY_VIDEO_LIMIT } from "./reply-video-file";
+import { readReplyVideo } from "./reply-video-file";
 import type { ReplyBodyProps } from "./reply-body";
 
 const PlayIcon = withUnistyles(Play, (theme) => ({ color: theme.colors.foreground }));
@@ -38,6 +40,11 @@ function VideoPreview({ source, label, client, workspaceRoot }: Props) {
   const remote = /^https:\/\//i.test(source);
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
 
+  const load = useCallback(async () => {
+    if (!client) return { kind: "failed" } as const;
+    return readReplyVideo(source, workspaceRoot, client.readFileConditional.bind(client));
+  }, [client, source, workspaceRoot]);
+
   useEffect(() => {
     if (remote || attempt === 0) return;
     let cancelled = false;
@@ -46,16 +53,8 @@ function VideoPreview({ source, label, client, workspaceRoot }: Props) {
       if (file?.exists) file.delete();
     }
     async function prepare() {
-      if (!client) {
-        setState({ kind: "failed" });
-        return;
-      }
       setState({ kind: "pending" });
-      const result = await readReplyVideo(
-        source,
-        workspaceRoot,
-        client.readFileConditional.bind(client),
-      );
+      const result = await load();
       if (cancelled) return;
       if (result.kind !== "loaded") {
         setState(result);
@@ -75,15 +74,16 @@ function VideoPreview({ source, label, client, workspaceRoot }: Props) {
       cancelled = true;
       cleanup();
     };
-  }, [remote, source, client, workspaceRoot, attempt]);
+  }, [remote, load, attempt]);
 
-  if (remote) {
+  if (remote || state.kind === "ready") {
+    const uri = state.kind === "ready" ? state.uri : source;
     return (
-      <InlinePlayer key={attempt} uri={source} label={label} start={attempt > 0} retry={retry} />
+      <View>
+        <InlinePlayer key={attempt} uri={uri} label={label} start={attempt > 0} retry={retry} />
+        <SaveVideoButton name={source} source={uri} />
+      </View>
     );
-  }
-  if (state.kind === "ready") {
-    return <InlinePlayer uri={state.uri} label={label} start retry={retry} />;
   }
   if (state.kind === "pending") {
     return (
@@ -95,22 +95,25 @@ function VideoPreview({ source, label, client, workspaceRoot }: Props) {
   let action = t("message.attachments.loadVideo");
   if (state.kind === "failed") action = t("message.attachments.videoRetry");
   if (state.kind === "tooLarge")
-    action = t("panels.file.binary.limit", { size: formatFileSize(REPLY_VIDEO_LIMIT) });
+    action = t("panels.file.binary.limit", { size: formatFileSize(VIDEO_LIMIT) });
   return (
-    <PressHighlight
-      testID="reply-video-play"
-      highlightStyle={styles.pressed}
-      accessibilityRole="button"
-      disabled={state.kind === "tooLarge"}
-      style={styles.frame}
-      onPress={retry}
-    >
-      <PlayIcon size={24} />
-      <Text numberOfLines={1} style={styles.title}>
-        {label}
-      </Text>
-      <Text style={styles.action}>{action}</Text>
-    </PressHighlight>
+    <View>
+      <PressHighlight
+        testID="reply-video-play"
+        highlightStyle={styles.pressed}
+        accessibilityRole="button"
+        disabled={state.kind === "tooLarge"}
+        style={styles.frame}
+        onPress={retry}
+      >
+        <PlayIcon size={24} />
+        <Text numberOfLines={1} style={styles.title}>
+          {label}
+        </Text>
+        <Text style={styles.action}>{action}</Text>
+      </PressHighlight>
+      {state.kind !== "tooLarge" && <SaveVideoButton name={source} source={load} />}
+    </View>
   );
 }
 

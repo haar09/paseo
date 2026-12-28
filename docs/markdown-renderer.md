@@ -13,7 +13,7 @@ All Markdown surfaces use one engine, `MarkdownRenderer`. Callers supply Markdow
 
 On iOS, completed assistant replies can show photos and videos directly in the conversation. Put each image or link on its own line. Relative Markdown destinations resolve against the active workspace. Absolute host paths and local file URLs use the paired host’s existing file permissions. An absolute path can point outside the workspace when the session permits it. Neither the host path nor the daemon’s credentials are sent to a public media server.
 
-Tap a photo to zoom or use the share sheet. Press and hold the inline preview to share it directly. The video player handles HTTPS sources and host MP4, M4V, MOV and WebM files that iOS can decode. Tap Play to download a host video through the regular file reader. The app limits the download to 64 MiB and deletes its temporary copy when the preview closes or its panel becomes inactive.
+Tap a photo to zoom or use the share sheet. Press and hold the inline preview to share it directly. The video player handles HTTPS sources and host MP4, M4V, MOV and WebM files that iOS can decode. Tap Save video in a reply or file preview to open the iOS share sheet. You can save the original file without playing it. Both Play and Save video use the regular file reader for host videos. The app limits the download to 64 MiB and deletes its temporary copy when the preview closes or its panel becomes inactive.
 
 ## Native selection limits
 

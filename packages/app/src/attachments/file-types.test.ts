@@ -1,3 +1,4 @@
+import { videoExportName } from "./video-format";
 import { describe, expect, it } from "vitest";
 import {
   getMimeTypeFromPath,
@@ -82,5 +83,16 @@ describe("attachment file types", () => {
         path: "/tmp/screenshot.png",
       }),
     ).toBeNull();
+  });
+});
+
+describe("video exports", () => {
+  it("uses a safe name with the original movie extension, without paths or credentials", () => {
+    expect(videoExportName("https://cdn.example/a/clip.MOV?token=hidden#t=4")).toBe("clip.mov");
+    expect(videoExportName("file:///private/tmp/İzmir.mp4")).toBe("İzmir.mp4");
+    expect(videoExportName("C:\\Videos\\one.m4v")).toBe("one.m4v");
+    expect(videoExportName("../recording.webm")).toBe("recording.webm");
+    expect(videoExportName("clip.mp4.txt")).toBeNull();
+    expect(videoExportName("https://cdn.example/download?filename=clip.mp4")).toBeNull();
   });
 });

@@ -477,6 +477,8 @@ export const fr: TranslationResources = {
       closeImage: "Fermer l’image",
       sharePhoto: "Enregistrer ou partager l’image",
       sharePhotoFailed: "Impossible d’enregistrer ou de partager l’image",
+      saveVideo: "Enregistrer la vidéo",
+      saveVideoFailed: "Impossible d’enregistrer la vidéo.",
       loadVideo: "Lire la vidéo",
       videoRetry: "Vidéo indisponible · Réessayer",
       imageLoadFailed: "Impossible de charger l’image",

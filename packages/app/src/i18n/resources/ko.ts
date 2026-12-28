@@ -473,6 +473,8 @@ export const ko: TranslationResources = {
       closeImage: "이미지 닫기",
       sharePhoto: "이미지 저장 또는 공유",
       sharePhotoFailed: "이미지를 저장하거나 공유할 수 없습니다",
+      saveVideo: "동영상 저장",
+      saveVideoFailed: "동영상을 저장할 수 없습니다.",
       loadVideo: "동영상 재생",
       videoRetry: "동영상을 재생할 수 없음 · 재시도",
       imageLoadFailed: "이미지를 불러올 수 없습니다",
