@@ -58,6 +58,7 @@ import { resolveSidebarProjectIconTargets } from "@/utils/sidebar-project-row-mo
 import type { SidebarShortcutModel } from "@/utils/sidebar-shortcuts";
 import { SIDEBAR_WORKSPACE_LIMIT } from "@/components/sidebar/sidebar-group-visibility";
 import { selectPresentedMobilePanel, usePanelStore } from "@/stores/panel-store";
+import { useHiddenArchivedChildren } from "./archived-child-visibility";
 import { useSidebarSubagentLinks, type SidebarSubagentLink } from "./subagent-groups";
 import { useWorkspaceLabelProjection } from "@/workspace-labels";
 import {
@@ -576,11 +577,20 @@ function useSidebarFilteredData(options: {
     groupMode !== "project" ||
     hasActiveSidebarLabelFilter(labelFilter) ||
     !showBackground;
-  const workspaceEntriesByKey = useSidebarWorkspaceEntries(
+  const allEntries = useSidebarWorkspaceEntries(
     list.workspacePlacements,
     needsEntries,
     options.initialPreviousEntries,
   );
+
+  const hiddenChildren = useHiddenArchivedChildren(allEntries);
+  const hideArchived = hiddenChildren.size > 0;
+  const workspaceEntriesByKey = useMemo(() => {
+    if (!hideArchived) return allEntries;
+    const visible = new Map(allEntries);
+    for (const key of hiddenChildren) visible.delete(key);
+    return visible;
+  }, [allEntries, hiddenChildren, hideArchived]);
 
   const resolvedLabelFilter = useMemo(
     () =>
@@ -633,7 +643,7 @@ function useSidebarFilteredData(options: {
       const included = new Set(resolvedProjectFilters);
       projects = projects.filter((project) => included.has(project.viewKey));
     }
-    if (hasActiveLabelFilter || !showBackground) {
+    if (hideArchived || hasActiveLabelFilter || !showBackground) {
       projects = projects.flatMap((project) => {
         const workspaces = project.workspaces.filter((workspace) =>
           visibleWorkspaceKeys.has(workspace.workspaceKey),
@@ -646,6 +656,7 @@ function useSidebarFilteredData(options: {
     return projects;
   }, [
     showBackground,
+    hideArchived,
     hasActiveLabelFilter,
     hasActiveProjectFilter,
     resolvedProjectFilters,
@@ -657,7 +668,7 @@ function useSidebarFilteredData(options: {
     if (hasActiveProjectFilter) {
       return EMPTY_PLACEMENTS;
     }
-    if (!hasActiveLabelFilter && showBackground) {
+    if (!hideArchived && !hasActiveLabelFilter && showBackground) {
       return list.unownedWorkspaces;
     }
     const workspaces = list.unownedWorkspaces.filter((workspace) =>
@@ -669,6 +680,7 @@ function useSidebarFilteredData(options: {
   }, [
     hasActiveLabelFilter,
     hasActiveProjectFilter,
+    hideArchived,
     list.unownedWorkspaces,
     showBackground,
     visibleWorkspaceKeys,

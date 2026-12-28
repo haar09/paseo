@@ -10,6 +10,7 @@ import {
   type ArchiveFinishedState,
   type ArchiveFinishedSubagents,
 } from "./archive-finished";
+import { createManagedSubagentArchiveBatch } from "./archived-subagent-workspaces";
 import type { SubagentRow } from "./select";
 
 export type { ArchiveFinishedStatus } from "./archive-finished";
@@ -47,15 +48,12 @@ export function useArchiveFinishedSubagents({
           return { ...agent, parentAgentId: parent.agentId };
         },
         archiveManagedSubagentsBatch: (items) => {
-          runtime.setAgentArchiveDesiredBatch(
-            items.map((item) => ({
-              serverId: item.address.serverId,
-              agentId: item.address.agentId,
-              desired: "archived",
-              onError: item.onError,
-            })),
-            { immediate: true },
-          );
+          const batch = createManagedSubagentArchiveBatch({
+            parent: { serverId, agentId: parentAgentId },
+            items,
+            session: useSessionStore.getState().sessions[serverId],
+          });
+          runtime.setAgentArchiveDesiredBatch(batch, { immediate: true });
         },
         whenManagedSubagentSettled: (address) =>
           runtime.whenAgentArchiveSettled(address.serverId, address.agentId),
