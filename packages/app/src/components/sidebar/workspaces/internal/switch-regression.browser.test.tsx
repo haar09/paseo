@@ -4,6 +4,7 @@ import React, {
   Profiler,
   useCallback,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
   type PropsWithChildren,
 } from "react";
@@ -49,7 +50,8 @@ import { getHostRuntimeStore, type HostRuntimeController } from "@/runtime/host-
 import { CompactViewportContext } from "@/shell-layout/viewport-context";
 import { ViewportProvider } from "@/shell-layout/viewport-provider";
 import { useSidebarSelectionStore } from "@/sidebar-selection";
-import type { MobilePanelSelection } from "@/stores/panel-store";
+import { usePanelStore, type MobilePanelSelection } from "@/stores/panel-store";
+import { findTabById, useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
 import { useSessionStore, type Agent, type WorkspaceDescriptor } from "@/stores/session-store";
 import { useSidebarCollapsedSectionsStore } from "@/stores/sidebar-collapsed-sections-store";
 import { useSidebarOrderStore } from "@/stores/sidebar-order-store";
@@ -60,7 +62,8 @@ import type { HostProfile } from "@/types/host-connection";
 import { WindowChromeProvider } from "@/utils/desktop-window";
 import { workspaceRef } from "@/workspace/ref";
 import { acceptWorkspaceRowPress } from "../../../../../modules/paseo-press-feedback/src/accept";
-import { useSidebarVisualSnapshot } from "./model-provider";
+import { useSidebarModelStores, useSidebarVisualSnapshot } from "./model-provider";
+import { SidebarWorkspaceRow } from "./sidebar-workspace-row";
 
 beforeAll(async () => {
   await page.viewport(390, 844);
@@ -1202,6 +1205,8 @@ describe("sidebar one-way decoupling (selection, visibility, and live entry isol
     groupMode: SidebarGroupMode;
     collapsedProjectKeys?: Set<string>;
     initialRoute?: string;
+    rows?: React.ReactNode;
+    command?: WorkspaceSwitchCommand;
     readyTestId: string;
   }) {
     await page.viewport(390, 844);
@@ -1229,7 +1234,7 @@ describe("sidebar one-way decoupling (selection, visibility, and live entry isol
       }, []);
       return (
         <Profiler id="sidebar-decoupled-list" onRender={onRender}>
-          <SidebarWorkspaceList />
+          {input.rows ?? <SidebarWorkspaceList />}
         </Profiler>
       );
     });
@@ -1242,7 +1247,7 @@ describe("sidebar one-way decoupling (selection, visibility, and live entry isol
           <CompactSidebarViewport>
             <SidebarModelProvider active={active} keyboardNavigationActive={false}>
               <VisualObserver />
-              <SidebarWorkspaceSwitchProvider value={NOOP_SWITCH_COMMAND}>
+              <SidebarWorkspaceSwitchProvider value={input.command ?? NOOP_SWITCH_COMMAND}>
                 <View style={COMPACT_BOX}>
                   <MemoizedList />
                 </View>
@@ -1291,6 +1296,126 @@ describe("sidebar one-way decoupling (selection, visibility, and live entry isol
       getListCommits: () => listCommits,
     };
   }
+
+  it("separates subagent disclosure from navigation on selected and unselected rows", async () => {
+    const parentKey = `${SERVER_A}:ws-1`;
+    const childKey = `${SERVER_A}:ws-2`;
+    const openWorkspace = vi.fn();
+    const warmWorkspace = vi.fn();
+    const onToggleWorkspacePin = vi.fn();
+    const placement = { project: null, hostBadge: null, canPin: true };
+    const parentRow = {
+      ...placement,
+      key: parentKey,
+      disclosure: { count: 1, expanded: false, attention: "needs_input" as const },
+    };
+    const expandedRow = { ...parentRow, disclosure: { ...parentRow.disclosure, expanded: true } };
+    const childRow = Object.freeze({
+      ...placement,
+      key: childKey,
+      subagentLink: {
+        parentKey,
+        agentId: "agent-2",
+        title: "Study actions",
+        modelLabel: "GPT-6.2 Sol",
+      },
+    });
+    function GroupRows() {
+      const { expandedStore } = useSidebarModelStores();
+      const { keys } = useSyncExternalStore(expandedStore.subscribe, expandedStore.getSnapshot);
+      const expanded = keys.has(`subagents:${parentKey}`);
+      return (
+        <>
+          <SidebarWorkspaceRow
+            row={expanded ? expandedRow : parentRow}
+            onToggleWorkspacePin={onToggleWorkspacePin}
+          />
+          {expanded && (
+            <SidebarWorkspaceRow row={childRow} onToggleWorkspacePin={onToggleWorkspacePin} />
+          )}
+        </>
+      );
+    }
+
+    const { container, setRoute } = await mountStatefulSidebar({
+      hosts: [
+        {
+          serverId: SERVER_A,
+          label: "Host A",
+          workspaces: [
+            makeWorkspace({ id: "ws-1", name: "Study", status: "running" }),
+            makeWorkspace({
+              id: "ws-2",
+              name: "Child",
+              branch: "fix/study-actions",
+              status: "needs_input",
+            }),
+          ],
+        },
+      ],
+      groupMode: "project",
+      rows: <GroupRows />,
+      command: { openWorkspace, warmWorkspace },
+      readyTestId: `sidebar-workspace-row-${parentKey}`,
+    });
+    const find = (testID: string) =>
+      container.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
+    const disclosure = find(`sidebar-subagent-disclosure-${parentKey}`)!;
+    const parent = find(`sidebar-workspace-row-${parentKey}`)!;
+    expect(disclosure).not.toBeNull();
+    expect(parent.getAttribute("aria-selected")).toBe("false");
+    expect(
+      parent.querySelector('[data-testid="workspace-status-indicator-running"]'),
+    ).not.toBeNull();
+    expect(disclosure.getAttribute("aria-label")).toBe("1 subagent, Needs input");
+    expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+    expect(disclosure.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
+    expect(disclosure.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    act(() => {
+      disclosure.dispatchEvent(new Event("touchstart", { bubbles: true, cancelable: true }));
+      disclosure.click();
+    });
+    expect(warmWorkspace).not.toHaveBeenCalled();
+    expect(openWorkspace).not.toHaveBeenCalled();
+    expect(disclosure.getAttribute("aria-expanded")).toBe("true");
+    expect(disclosure.getAttribute("aria-label")).toBe("1 subagent");
+    const child = find(`sidebar-workspace-row-${childKey}`)!;
+    expect(child.getAttribute("aria-label")).toBe(
+      "Study actions, fix/study-actions, GPT-6.2 Sol, Needs input",
+    );
+    expect(child.getBoundingClientRect().left).toBeGreaterThan(parent.getBoundingClientRect().left);
+    act(() => find(`sidebar-workspace-title-${parentKey}`)!.click());
+    expect(openWorkspace).toHaveBeenCalledTimes(1);
+    expect(openWorkspace.mock.calls[0][0]).toEqual({ serverId: SERVER_A, workspaceId: "ws-1" });
+    setRoute(`/h/${SERVER_A}/workspace/ws-1`);
+    await expect.poll(() => parent.getAttribute("aria-selected")).toBe("true");
+    act(() => disclosure.click());
+    expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+    expect(find(`sidebar-workspace-row-${childKey}`)).toBeNull();
+    act(() => disclosure.click());
+    const layout = useWorkspaceLayoutStore.getState();
+    const { mobilePanel } = usePanelStore.getState();
+    try {
+      act(() => {
+        layout.setLayoutMode("compact");
+        usePanelStore.getState().showMobileAgentList();
+        find(`sidebar-workspace-row-${childKey}`)!.click();
+      });
+      expect(openWorkspace).toHaveBeenCalledTimes(1);
+      expect(usePanelStore.getState().mobilePanel.target).toBe("agent");
+      const { layoutByWorkspace, focusRequest } = useWorkspaceLayoutStore.getState();
+      expect(focusRequest?.workspaceKey).toBe(childKey);
+      expect(findTabById(layoutByWorkspace[childKey].root, focusRequest!.tabId)?.target).toEqual({
+        kind: "agent",
+        agentId: "agent-2",
+      });
+    } finally {
+      act(() => {
+        usePanelStore.setState({ mobilePanel });
+        useWorkspaceLayoutStore.setState(layout);
+      });
+    }
+  });
 
   it("updates visible row highlight live while active=true and active=false with 0 visualStore updates and frame-1 parity on reopen", async () => {
     const hosts: HostFixture[] = [

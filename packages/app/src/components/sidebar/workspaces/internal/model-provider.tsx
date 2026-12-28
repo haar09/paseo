@@ -56,11 +56,15 @@ import {
 } from "@/stores/sidebar-view-store";
 import { resolveSidebarProjectIconTargets } from "@/utils/sidebar-project-row-model";
 import type { SidebarShortcutModel } from "@/utils/sidebar-shortcuts";
+import { SIDEBAR_WORKSPACE_LIMIT } from "@/components/sidebar/sidebar-group-visibility";
+import { selectPresentedMobilePanel, usePanelStore } from "@/stores/panel-store";
+import { useSidebarSubagentLinks, type SidebarSubagentLink } from "./subagent-groups";
 import { useWorkspaceLabelProjection } from "@/workspace-labels";
 import {
   buildSidebarProjection,
   buildSidebarShortcutsProjection,
   resolveEffectiveSidebarSelection,
+  subagentGroupKey,
 } from "./projection";
 import type { HostSidebarCapabilities, SidebarProjection, WorkspaceRef } from "./types";
 
@@ -237,6 +241,28 @@ function areWorkspaceRefsEqual(a: WorkspaceRef | null, b: WorkspaceRef | null): 
 }
 
 class SidebarSelectionStoreController {
+  // Remember the path, not just the selection. Reparenting reveals the new group, but
+  // an explicit collapse survives closing and reopening the mobile drawer.
+  private revealedPath: string[] = [];
+
+  getUnrevealedGroups(links: ReadonlyMap<string, SidebarSubagentLink>): string[] {
+    const path: string[] = [];
+    let key = this.snapshot.effectiveKey;
+    while (key) {
+      const parent: string | undefined = links.get(key)?.parentKey;
+      if (!parent) break;
+      path.push(subagentGroupKey(parent));
+      key = parent;
+    }
+    if (
+      path.length === this.revealedPath.length &&
+      path.every((group, i) => group === this.revealedPath[i])
+    )
+      return [];
+    this.revealedPath = path;
+    return path;
+  }
+
   private snapshot: SidebarSelectionSnapshot = EMPTY_SELECTION_SNAPSHOT;
   private readonly keyedListeners = new KeyedListeners();
 
@@ -269,6 +295,7 @@ class SidebarSelectionStoreController {
     };
 
     if (effectiveEqual) return;
+    this.revealedPath = [];
     const changedKeys: string[] = [];
     if (prevEffectiveKey !== null) changedKeys.push(prevEffectiveKey);
     if (nextEffectiveKey !== null) changedKeys.push(nextEffectiveKey);
@@ -434,7 +461,79 @@ function areListMetasEqual(a: SidebarListMeta, b: SidebarListMeta): boolean {
 
 const SidebarModelStoresContext = createContext<SidebarModelStores | null>(null);
 
+// A late parent must not move an already visible, independent workspace under the
+// user's finger. New workspaces, task updates and detachments still appear immediately.
+function useStableDrawerLinks(
+  links: ReadonlyMap<string, SidebarSubagentLink>,
+  rows: readonly SidebarWorkspacePlacement[],
+  active: boolean,
+) {
+  const [independent, setIndependent] = useState<ReadonlySet<string> | null>(null);
+  useIsomorphicLayoutEffect(() => {
+    if (!active) {
+      if (independent) setIndependent(null);
+      return;
+    }
+    const arriving = rows.filter(
+      (row) => !links.has(row.workspaceKey) && !independent?.has(row.workspaceKey),
+    );
+    if (arriving.length) {
+      const next = new Set(independent);
+      for (const row of arriving) next.add(row.workspaceKey);
+      setIndependent(next);
+    }
+  }, [active, independent, links, rows]);
+
+  return useMemo(() => {
+    if (!active || !independent || !links.size) return links;
+    let visible: Map<string, SidebarSubagentLink> | undefined;
+    for (const key of links.keys()) {
+      if (!independent.has(key)) continue;
+      visible ??= new Map(links);
+      visible.delete(key);
+    }
+    return visible ?? links;
+  }, [active, independent, links]);
+}
+
+// Only overflow selections can promote a family ahead of the first seven rows.
+// Watch those keys alone so ordinary navigation leaves the list projection intact.
+function useSelectedOverflowKey(
+  selection: SidebarSelectionStoreController,
+  projects: readonly SidebarProjectEntry[],
+  links: ReadonlyMap<string, SidebarSubagentLink>,
+) {
+  const keys = useMemo(() => {
+    const hidden = new Set<string>();
+    if (!links.size) return hidden;
+    for (const project of projects) {
+      if (project.workspaces.length <= SIDEBAR_WORKSPACE_LIMIT) continue;
+      if (!project.workspaces.some((row) => links.has(row.workspaceKey))) continue;
+      const roots = project.workspaces.filter((row) => !links.has(row.workspaceKey));
+      for (const row of roots.slice(SIDEBAR_WORKSPACE_LIMIT)) hidden.add(row.workspaceKey);
+    }
+    if (hidden.size) {
+      for (const key of links.keys()) {
+        let root = key;
+        while (links.has(root)) root = links.get(root)!.parentKey;
+        if (hidden.has(root)) hidden.add(key);
+      }
+    }
+    return hidden;
+  }, [links, projects]);
+  const subscribe = useCallback(
+    (listener: () => void) => (keys.size ? selection.subscribeKeys([...keys], listener) : NOOP),
+    [keys, selection],
+  );
+  const getSnapshot = useCallback(() => {
+    const key = selection.getEffectiveKey();
+    return key && keys.has(key) ? key : null;
+  }, [keys, selection]);
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
 function useSidebarFilteredData(options: {
+  selection: SidebarSelectionStoreController;
   entriesEnabled: boolean;
   demandEnabled: boolean;
   initialPreviousEntries?: ReadonlyMap<string, SidebarWorkspaceEntry>;
@@ -473,6 +572,7 @@ function useSidebarFilteredData(options: {
 
   const needsEntries =
     options.entriesEnabled ||
+    isIOS ||
     groupMode !== "project" ||
     hasActiveSidebarLabelFilter(labelFilter) ||
     !showBackground;
@@ -579,9 +679,31 @@ function useSidebarFilteredData(options: {
     [filteredProjects, filteredUnownedWorkspaces],
   );
   const pinnedKeys = usePinnedSidebarKeys(pinnable, { enabled: true });
+  const queryClient = useContext(QueryClientContext);
+  const rows = useMemo(() => {
+    if (!isIOS || groupMode !== "project") return EMPTY_PLACEMENTS;
+    const pinned = new Set(pinnedKeys.pinnedWorkspaceKeys);
+    return filteredProjects.flatMap((project) =>
+      project.workspaces.filter((row) => !pinned.has(row.workspaceKey)),
+    );
+  }, [filteredProjects, groupMode, pinnedKeys.pinnedWorkspaceKeys]);
+  const links = useSidebarSubagentLinks({ rows, queryClient });
+  const drawerOpen = usePanelStore((s) => isIOS && selectPresentedMobilePanel(s) === "agent-list");
+  const subagentLinks = useStableDrawerLinks(
+    links,
+    rows,
+    drawerOpen && options.entriesEnabled && !list.isInitialLoad && groupMode === "project",
+  );
 
+  const selectedOverflowKey = useSelectedOverflowKey(
+    options.selection,
+    filteredProjects,
+    subagentLinks,
+  );
   return {
     list,
+    selectedOverflowKey,
+    subagentLinks,
     groupMode,
     workspaceSort,
     hasActiveHostFilter,
@@ -620,6 +742,7 @@ function SidebarVisualProducer({
 }) {
   const queryClient = useContext(QueryClientContext);
   const data = useSidebarFilteredData({
+    selection: stores.selectionStore,
     entriesEnabled: true,
     demandEnabled,
     initialPreviousEntries: stores.entriesStore.getSnapshot(),
@@ -694,6 +817,25 @@ function SidebarSelectionSync({ stores }: { stores: SidebarModelStores }): null 
   }, [effective, selected, stores]);
 
   return null;
+}
+
+/** Reveal a direct link or notification without subscribing the whole list to navigation. */
+function useRevealSelectedChild(
+  stores: SidebarModelStores,
+  links: SidebarFilteredData["subagentLinks"],
+) {
+  useIsomorphicLayoutEffect(() => {
+    if (!isIOS) return;
+    const reveal = () => {
+      const groups = stores.selectionStore.getUnrevealedGroups(links);
+      if (!groups.length) return;
+      const snapshot = stores.expandedStore.getSnapshot();
+      const keys = new Set([...snapshot.keys, ...groups]);
+      if (keys.size !== snapshot.keys.size) stores.expandedStore.publish({ ...snapshot, keys });
+    };
+    reveal();
+    if (links.size) return stores.selectionStore.subscribeKeys([...links.keys()], reveal);
+  }, [links, stores]);
 }
 
 function SidebarVisualProducerCore({
@@ -789,6 +931,8 @@ function SidebarVisualProducerCore({
       buildSidebarProjection(
         {
           iosSidebar: isIOS,
+          selectedOverflowKey: data.selectedOverflowKey,
+          subagentLinks: data.subagentLinks,
           projects: data.filteredProjects,
           unownedWorkspaces: data.filteredUnownedWorkspaces,
           pinnedKeys: data.pinnedKeys,
@@ -821,6 +965,8 @@ function SidebarVisualProducerCore({
       badges,
       capabilities,
       connected,
+      data.selectedOverflowKey,
+      data.subagentLinks,
       data.collapsedProjectKeys,
       data.collapsedWorkspaceGroupKeys,
       data.filteredProjects,
@@ -894,6 +1040,7 @@ function SidebarVisualProducerCore({
     stores,
   ]);
 
+  useRevealSelectedChild(stores, data.subagentLinks);
   return null;
 }
 
@@ -903,12 +1050,25 @@ function SidebarVisualProducerCore({
  */
 function SidebarShortcutProducer({ stores }: { stores: SidebarModelStores }): null {
   const { t } = useTranslation();
-  const data = useSidebarFilteredData({ entriesEnabled: false, demandEnabled: true });
+  const data = useSidebarFilteredData({
+    selection: stores.selectionStore,
+    entriesEnabled: false,
+    demandEnabled: true,
+  });
 
+  const expanded = useSyncExternalStore(
+    stores.expandedStore.subscribe,
+    stores.expandedStore.getSnapshot,
+    stores.expandedStore.getSnapshot,
+  ).keys;
   const { shortcuts } = useMemo(
     () =>
       buildSidebarShortcutsProjection(
         {
+          iosSidebar: isIOS,
+          expanded,
+          selectedOverflowKey: data.selectedOverflowKey,
+          subagentLinks: data.subagentLinks,
           projects: data.filteredProjects,
           unownedWorkspaces: data.filteredUnownedWorkspaces,
           pinnedKeys: data.pinnedKeys,
@@ -927,6 +1087,8 @@ function SidebarShortcutProducer({ stores }: { stores: SidebarModelStores }): nu
         stores.shortcutStore.getSnapshot().shortcutModel,
       ),
     [
+      data.selectedOverflowKey,
+      data.subagentLinks,
       data.collapsedProjectKeys,
       data.collapsedWorkspaceGroupKeys,
       data.filteredProjects,
@@ -940,6 +1102,7 @@ function SidebarShortcutProducer({ stores }: { stores: SidebarModelStores }): nu
       data.pinnedWorkspaceOrder,
       data.workspaceSort,
       data.workspacesCollapsed,
+      expanded,
       stores.shortcutStore,
       t,
     ],
@@ -949,6 +1112,7 @@ function SidebarShortcutProducer({ stores }: { stores: SidebarModelStores }): nu
     stores.shortcutStore.publish({ shortcutModel: shortcuts }, areShortcutModelsEqual);
   }, [shortcuts, stores]);
 
+  useRevealSelectedChild(stores, data.subagentLinks);
   return null;
 }
 

@@ -77,6 +77,7 @@ function buildReuseIndex(previous: SidebarProjection | undefined): ProjectionReu
   const indexRowList = (sectionKey: string, items: readonly SidebarRowPlacement[]) => {
     for (const row of items) {
       rows.set(`${sectionKey}\u0000${row.key}`, row);
+      if (row.childRows) indexRowList(sectionKey, row.childRows);
     }
   };
 
@@ -371,7 +372,10 @@ function reuseRow(reuse: ProjectionReuseIndex, sectionKey: string, next: Sidebar
     prev.key === next.key &&
     projectSame &&
     areHostBadgesEqual(prev.hostBadge, next.hostBadge) &&
-    prev.canPin === next.canPin
+    prev.canPin === next.canPin &&
+    equal(prev.subagentLink, next.subagentLink) &&
+    equal(prev.disclosure, next.disclosure) &&
+    areArraysShallowEqual(prev.childRows ?? EMPTY_ROWS, next.childRows ?? EMPTY_ROWS)
   ) {
     return prev;
   }
@@ -451,6 +455,100 @@ function buildDynamicGrouping(input: SidebarProjectionInput): DynamicGroupingRes
   }
 }
 
+/** Only group endpoints that survived filtering and pin extraction in this project. */
+function groupProjectRows(
+  rows: readonly SidebarWorkspacePlacement[],
+  input: SidebarProjectionInput,
+) {
+  const children = new Map<string, SidebarWorkspacePlacement[]>();
+  const links = input.subagentLinks;
+  const policy = createWorkspaceVisibilityPolicy<SidebarWorkspacePlacement>(
+    input.workspaceEntriesByKey,
+  );
+  const attention = new Map<string, SidebarStateBucket>();
+  if (!input.iosSidebar || !links?.size) return { roots: rows, children, policy, attention };
+  const keys = new Set(
+    rows
+      .filter((row) => {
+        const entry = input.workspaceEntriesByKey.get(row.workspaceKey);
+        return entry && !entry.background;
+      })
+      .map((row) => row.workspaceKey),
+  );
+  const roots = rows.filter((row) => {
+    const parent = links.get(row.workspaceKey)?.parentKey;
+    if (!parent || !keys.has(parent) || !keys.has(row.workspaceKey)) return true;
+    const siblings = children.get(parent);
+    if (siblings) siblings.push(row);
+    else children.set(parent, [row]);
+    return false;
+  });
+  const status = (item: SidebarWorkspacePlacement) =>
+    input.workspaceEntriesByKey.get(item.workspaceKey)?.statusBucket ?? "done";
+  const familyStatus = (item: SidebarWorkspacePlacement): SidebarStateBucket => {
+    const members = children.get(item.workspaceKey);
+    if (!members) return status(item);
+    const states = members.map(familyStatus);
+    const alerts = states.filter((b) => b === "needs_input" || b === "failed" || b === "attention");
+    if (alerts.length) attention.set(item.workspaceKey, aggregateSidebarStateBuckets(alerts));
+    const own = status(item);
+    if (own === "needs_input" || own === "failed" || own === "attention") alerts.push(own);
+    return aggregateSidebarStateBuckets(alerts.length ? alerts : [own, ...states]);
+  };
+  // Compute all alerts, including for families inside the first seven slots.
+  const statuses = children.size
+    ? new Map(roots.map((row) => [row.workspaceKey, familyStatus(row)]))
+    : null;
+  return {
+    roots,
+    children,
+    attention,
+    policy: {
+      kind: "workspaces" as const,
+      getStatusBucket: (item: SidebarWorkspacePlacement) =>
+        statuses?.get(item.workspaceKey) ?? status(item),
+    },
+  };
+}
+
+export function subagentGroupKey(key: string) {
+  return `subagents:${key}`;
+}
+
+function projectShortcutRows(project: SidebarProjectEntry, input: SidebarProjectionInput) {
+  const { roots, children, policy } = groupProjectRows(project.workspaces, input);
+  if (!children.size) return project.workspaces;
+  const partition = partitionSidebarGroupRows({
+    items: roots,
+    collapsed: false,
+    expanded: Boolean(input.expanded?.has(project.viewKey)),
+    policy,
+    toRow: (row) =>
+      input.workspaceEntriesByKey.has(row.workspaceKey)
+        ? { key: row.workspaceKey, placement: row }
+        : null,
+    order: null,
+    listTestID: "",
+    moreTestID: "",
+  });
+  const result: SidebarWorkspacePlacement[] = [];
+  const append = (row: SidebarWorkspacePlacement) => {
+    result.push(row);
+    if (input.expanded?.has(subagentGroupKey(row.workspaceKey)))
+      children.get(row.workspaceKey)?.forEach(append);
+  };
+  let selected = input.selectedOverflowKey ?? null;
+  while (selected) {
+    const parent: string | undefined = input.subagentLinks?.get(selected)?.parentKey;
+    if (!parent || !input.expanded?.has(subagentGroupKey(parent))) break;
+    selected = parent;
+  }
+  const visible = resolveSidebarGroupVisibility(partition, selected);
+  if (visible.leading) append(visible.leading.placement);
+  for (const item of visible.items) append(item.placement);
+  return result;
+}
+
 function computeShortcutModel(
   input: SidebarProjectionInput,
   pinnedGroups: PinnedSidebarGroups,
@@ -471,7 +569,7 @@ function computeShortcutModel(
         }
         for (const project of pinnedGroups.unpinnedProjects) {
           sections.push({
-            workspaces: project.workspaces,
+            workspaces: projectShortcutRows(project, input),
             collapsed: input.collapsedProjectKeys.has(project.viewKey),
           });
         }
@@ -559,6 +657,16 @@ function aggregateCollapsedProjectStatus(
   return aggregateSidebarStateBuckets(buckets);
 }
 
+export function collectWorkspaceRowKeys(rows: readonly SidebarRowPlacement[]): string[] {
+  const keys: string[] = [];
+  const visit = (row: SidebarRowPlacement) => {
+    keys.push(row.key);
+    row.childRows?.forEach(visit);
+  };
+  rows.forEach(visit);
+  return keys;
+}
+
 export function collectVisibleKeys(
   sections: readonly SidebarSection[],
   activeSelectionKey: string | null,
@@ -566,12 +674,8 @@ export function collectVisibleKeys(
   const keys: string[] = [];
   const visit = (section: SidebarSection) => {
     const resolved = resolveSidebarGroupVisibility(section.rows, activeSelectionKey);
-    if (resolved.leading) {
-      keys.push(resolved.leading.key);
-    }
-    for (const row of resolved.items) {
-      keys.push(row.key);
-    }
+    if (resolved.leading) keys.push(...collectWorkspaceRowKeys([resolved.leading]));
+    keys.push(...collectWorkspaceRowKeys(resolved.items));
     for (const block of section.body) {
       if (block.kind === "sections") {
         for (const child of block.items) {
@@ -1010,6 +1114,36 @@ function buildWorkspacesSection(args: {
   }
 }
 
+/** Partition only the roots. Keep each family together even when Show more is closed. */
+function projectFamilies(
+  input: ProjectionInput,
+  project: SidebarProjectEntry,
+  reuse: ProjectionReuseIndex,
+  toRow: RowBuilders["fromPlacement"],
+) {
+  const { roots, children, policy, attention } = groupProjectRows(project.workspaces, input);
+  const sectionKey = `project:${project.viewKey}`;
+  const makeRow = (item: SidebarWorkspacePlacement, nested = false): SidebarRowPlacement | null => {
+    const base = toRow(sectionKey, item, "none");
+    if (!base) return null;
+    const members = children.get(base.key);
+    if (!members && !nested) return base;
+    const expanded = input.expanded.has(subagentGroupKey(base.key));
+    const subagentLink = nested ? input.subagentLinks?.get(base.key) : undefined;
+    const childRows =
+      members && expanded ? members.flatMap((child) => makeRow(child, true) ?? []) : undefined;
+    return reuseRow(reuse, sectionKey, {
+      ...base,
+      subagentLink,
+      disclosure: members
+        ? { count: members.length, expanded, attention: attention.get(base.key) ?? null }
+        : undefined,
+      childRows,
+    });
+  };
+  return { roots, makeRow, policy };
+}
+
 function buildProjectModeBody(args: {
   input: ProjectionInput;
   reuse: ProjectionReuseIndex;
@@ -1139,12 +1273,13 @@ function buildProjectModeBody(args: {
         leadingListTestID: `sidebar-workspace-list-${project.viewKey}`,
       });
     } else if (project.workspaces.length > 0) {
+      const families = projectFamilies(input, project, reuse, makeRowFromPlacement);
       projectRows = partitionSidebarGroupRows({
-        items: project.workspaces,
+        items: families.roots,
         collapsed: false,
         expanded: projectExpanded,
-        policy: workspacePolicy,
-        toRow: (item) => makeRowFromPlacement(projectKey, item, "none"),
+        policy: families.policy,
+        toRow: (item) => families.makeRow(item),
         order: manualSort ? { kind: "workspaces", viewKey: project.viewKey } : null,
         listTestID: `sidebar-workspace-list-${project.viewKey}`,
         moreTestID: `sidebar-project-show-more-${project.viewKey}`,

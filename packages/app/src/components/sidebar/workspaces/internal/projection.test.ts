@@ -1057,3 +1057,202 @@ describe("buildSidebarProjection (unified Phase 2 data model)", () => {
     });
   });
 });
+
+describe("iOS project subagent workspaces", () => {
+  function fixture() {
+    const children = ["actions", "external", "menus", "tree", "courses"].map((id) =>
+      makeWorkspace(id, "running"),
+    );
+    const { placements, entries } = makeWorkspaceCollection([
+      ...children,
+      makeWorkspace("parent"),
+      makeWorkspace("other"),
+    ]);
+    const links = new Map(
+      children.map(
+        ({ entry }) =>
+          [
+            entry.workspaceKey,
+            {
+              parentKey: "srv:parent",
+              agentId: entry.workspaceId,
+              title: entry.name,
+              modelLabel: "GPT-6.2 Sol",
+            },
+          ] as const,
+      ),
+    );
+    return baseInput({
+      iosSidebar: true,
+      subagentLinks: links,
+      projects: [makeProject(placements)],
+      workspaceEntriesByKey: entries,
+      pinnedKeys: { pinnedWorkspaceKeys: [], pinnedAtByKey: {} },
+    });
+  }
+  const expanded = new Set(["subagents:srv:parent"]);
+  const ordered = [
+    "srv:parent",
+    "srv:actions",
+    "srv:external",
+    "srv:menus",
+    "srv:tree",
+    "srv:courses",
+    "srv:other",
+  ];
+  it("keeps five children available even when waitingOn is zero and aligns both shortcut lists", () => {
+    const input = fixture();
+    const closed = buildSidebarProjection(input);
+    expect(collectVisibleKeys(closed.sections, null)).toEqual(["srv:parent", "srv:other"]);
+    expect(closed.shortcuts.shortcutTargets.map((t) => t.workspaceId)).toEqual(["parent", "other"]);
+    const open = buildSidebarProjection({ ...input, expanded }, closed);
+    expect(collectVisibleKeys(open.sections, null)).toEqual(ordered);
+    expect(open.shortcuts.shortcutTargets.map((t) => t.workspaceId)).toEqual(
+      ordered.map(workspaceIdFromKey),
+    );
+    expect(buildSidebarShortcutsProjection({ ...input, expanded }).shortcuts).toEqual(
+      open.shortcuts,
+    );
+    expect(buildSidebarProjection({ ...input, expanded }, open)).toBe(open);
+    const rows = findSection(open.sections, "project:project")!.rows;
+    if (rows?.kind !== "all") throw Error("expected one project list");
+    expect(rows.items[0]?.childRows?.[0]?.subagentLink?.modelLabel).toBe("GPT-6.2 Sol");
+    expect(rows.items[0]?.disclosure).toEqual({ count: 5, expanded: true, attention: null });
+    expect(collectVisibleKeys(buildSidebarProjection(input, open).sections, null)).toEqual([
+      "srv:parent",
+      "srv:other",
+    ]);
+  });
+
+  it("preserves pins and keeps independently visible children when their parent is filtered or pinned", () => {
+    const input = fixture();
+    for (const pin of ["srv:parent", "srv:tree"]) {
+      const p = buildSidebarProjection({
+        ...input,
+        expanded,
+        pinnedKeys: {
+          pinnedWorkspaceKeys: [pin],
+          pinnedAtByKey: { [pin]: "2026-07-12T12:00:00Z" },
+        },
+      });
+      const visible = collectVisibleKeys(p.sections, null);
+      expect(visible[0]).toBe(pin);
+      expect(visible.slice().sort()).toEqual(ordered.slice().sort());
+    }
+    const project = input.projects[0]!;
+    const filtered = buildSidebarProjection({
+      ...input,
+      projects: [
+        { ...project, workspaces: project.workspaces.filter((w) => w.workspaceId !== "parent") },
+      ],
+    });
+    expect(collectVisibleKeys(filtered.sections, null)).toEqual(ordered.slice(1));
+    expect(
+      collectVisibleKeys(buildSidebarProjection({ ...input, iosSidebar: false }).sections, null),
+    ).toHaveLength(7);
+    const folded = buildSidebarProjection({ ...input, collapsedProjectKeys: new Set(["project"]) });
+    expect(collectVisibleKeys(folded.sections, "srv:tree")).toEqual(["srv:tree"]);
+    expect(folded.shortcuts.shortcutTargets).toEqual([]);
+  });
+
+  it("keeps the surviving endpoint visible until both entries are available", () => {
+    const input = fixture();
+    const entries = new Map(input.workspaceEntriesByKey);
+    entries.delete("srv:parent");
+    const noParent = buildSidebarProjection({ ...input, workspaceEntriesByKey: entries });
+    expect(collectVisibleKeys(noParent.sections, null)).toEqual(ordered.slice(1));
+    entries.set("srv:parent", input.workspaceEntriesByKey.get("srv:parent")!);
+    entries.delete("srv:tree");
+    const reduced = buildSidebarProjection({ ...input, expanded, workspaceEntriesByKey: entries });
+    expect(collectVisibleKeys(reduced.sections, null)).toEqual(
+      ordered.filter((key) => key !== "srv:tree"),
+    );
+    const rows = findSection(reduced.sections, "project:project")!.rows;
+    if (rows?.kind !== "all") throw Error("expected one project list");
+    expect(rows.items[0]?.disclosure?.count).toBe(4);
+  });
+
+  it("propagates nested alerts and expands each level separately", () => {
+    const input = fixture();
+    const entries = new Map(input.workspaceEntriesByKey);
+    entries.set("srv:tree", { ...entries.get("srv:tree")!, statusBucket: "failed" });
+    const links = new Map(input.subagentLinks);
+    links.set("srv:tree", { ...links.get("srv:tree")!, parentKey: "srv:actions" });
+    const nested = { ...input, expanded, workspaceEntriesByKey: entries, subagentLinks: links };
+    const first = buildSidebarProjection(nested);
+    expect(collectVisibleKeys(first.sections, null)).toEqual(
+      ordered.filter((key) => key !== "srv:tree"),
+    );
+    const rows = findSection(first.sections, "project:project")!.rows;
+    if (rows?.kind !== "all") throw Error("expected one project list");
+    expect(rows.items[0]?.disclosure?.attention).toBe("failed");
+    expect(rows.items[0]?.childRows?.[0]?.disclosure?.attention).toBe("failed");
+    const both = buildSidebarProjection(
+      { ...nested, expanded: new Set([...expanded, "subagents:srv:actions"]) },
+      first,
+    );
+    expect(collectVisibleKeys(both.sections, null).slice(0, 3)).toEqual([
+      "srv:parent",
+      "srv:actions",
+      "srv:tree",
+    ]);
+    expect(collectVisibleKeys(both.sections, null)).toHaveLength(7);
+  });
+
+  it("includes the selected, completed overflow family in both keyboard models", () => {
+    const input = fixture();
+    const extras = Array.from({ length: 7 }, (_, i) => makeWorkspace("idle" + i));
+    const entries = new Map(input.workspaceEntriesByKey);
+    for (const [key, row] of entries) entries.set(key, { ...row, statusBucket: "done" });
+    for (const row of extras) entries.set(row.entry.workspaceKey, row.entry);
+    for (const onlyOverflow of [true, false]) {
+      const group = makeProject([
+        ...extras.map((w) => w.placement),
+        ...input.projects[0]!.workspaces.filter(
+          (row) => !onlyOverflow || row.workspaceId !== "other",
+        ),
+      ]);
+      const selected = {
+        ...input,
+        projects: [group],
+        expanded,
+        workspaceEntriesByKey: entries,
+        selectedOverflowKey: "srv:tree",
+      };
+      const { sections, shortcuts } = buildSidebarProjection(selected);
+      const visible = collectVisibleKeys(sections, selected.selectedOverflowKey);
+      expect(visible).toContain("srv:tree");
+      expect(visible).not.toContain("srv:other");
+      expect(shortcuts.shortcutTargets.map((t) => t.workspaceId)).toEqual(
+        visible.map(workspaceIdFromKey),
+      );
+      expect(buildSidebarShortcutsProjection(selected).shortcuts).toEqual(shortcuts);
+    }
+  });
+
+  it("surfaces child attention above Show more without reporting the parent as working", () => {
+    const input = fixture();
+    const extras = Array.from({ length: 7 }, (_, i) => makeWorkspace("idle" + i));
+    const entries = new Map(input.workspaceEntriesByKey);
+    for (const row of extras) entries.set(row.entry.workspaceKey, row.entry);
+    entries.set("srv:menus", { ...entries.get("srv:menus")!, statusBucket: "needs_input" });
+    const group = makeProject([
+      ...extras.map((w) => w.placement),
+      ...input.projects[0]!.workspaces,
+    ]);
+    const { sections, shortcuts } = buildSidebarProjection({
+      ...input,
+      projects: [group],
+      workspaceEntriesByKey: entries,
+    });
+    expect(collectVisibleKeys(sections, null)).toHaveLength(8);
+    expect(shortcuts.shortcutTargets.map((t) => t.workspaceId)).toEqual(
+      collectVisibleKeys(sections, null).map(workspaceIdFromKey),
+    );
+    const rows = findSection(sections, "project:project")!.rows;
+    if (rows?.kind !== "truncated") throw Error("expected Show more");
+    expect(rows.overflowItems.map((r) => r.key)).toEqual(["srv:other"]);
+    expect(rows.baselineItems.at(-1)?.disclosure?.attention).toBe("needs_input");
+    expect(entries.get("srv:parent")?.statusBucket).toBe("done");
+  });
+});

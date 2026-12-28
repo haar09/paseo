@@ -1,3 +1,4 @@
+import type { SidebarSubagentLink } from "./subagent-groups";
 import type { TFunction } from "i18next";
 import type {
   ResolvedSidebarRowVisibility,
@@ -76,6 +77,10 @@ export interface Header {
 }
 
 export interface SidebarRowPlacement {
+  subagentLink?: SidebarSubagentLink;
+  disclosure?: { count: number; expanded: boolean; attention: SidebarStateBucket | null };
+  /** Only the visible children. Hidden rows never become drag or multi-select targets. */
+  childRows?: readonly SidebarRowPlacement[];
   key: string;
   project: { name: string; icon: string | null } | null;
   hostBadge: HostBadgeModel | null;
@@ -130,6 +135,10 @@ export interface HostSidebarCapabilities {
 }
 
 export interface SidebarProjectionInput {
+  iosSidebar?: boolean;
+  selectedOverflowKey?: string | null;
+  subagentLinks?: ReadonlyMap<string, SidebarSubagentLink>;
+  expanded?: ReadonlySet<string>;
   projects: SidebarProjectEntry[];
   unownedWorkspaces: SidebarWorkspacePlacement[];
   pinnedKeys: PinnedSidebarKeys;
@@ -149,8 +158,6 @@ export interface SidebarProjectionInput {
 }
 
 export type ProjectionInput = SidebarProjectionInput & {
-  /** The iOS sidebar names its flat prompt-sorted list and offers setup when empty. */
-  iosSidebar?: boolean;
   expanded: ReadonlySet<string>;
   badges: ReadonlyMap<string, HostBadgeModel>;
   icons: ReadonlyMap<string, string | null>;

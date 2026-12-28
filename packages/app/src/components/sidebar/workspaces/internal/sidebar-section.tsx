@@ -23,7 +23,8 @@ import { resolveProjectCreateHost } from "@/utils/sidebar-project-row-model";
 import { useSidebarModelStores } from "./model-provider";
 import { SidebarDragSequence } from "./sidebar-drag-sequence";
 import { SidebarHeader } from "./sidebar-header";
-import { SidebarWorkspaceRow } from "./sidebar-workspace-row";
+import { SidebarWorkspaceRow, type SidebarWorkspaceRowProps } from "./sidebar-workspace-row";
+import { collectWorkspaceRowKeys } from "./projection";
 import type {
   Block,
   CreateTarget,
@@ -51,7 +52,7 @@ function useResolvedSectionRows(rows: SectionRowVisibility | null): ResolvedSect
   const watchedKeys = useMemo(() => {
     if (rows === null || rows.kind === "all") return EMPTY_WATCHED_KEYS;
     const source = rows.kind === "collapsed" ? rows.hiddenItems : rows.overflowItems;
-    return source.map((row) => row.key);
+    return collectWorkspaceRowKeys(source);
   }, [rows]);
 
   const subscribe = useCallback(
@@ -168,7 +169,7 @@ function TopLevelSectionView({
       ) : (
         <View testID={resolved.listTestID}>
           {resolved.items.map((row) => (
-            <SidebarWorkspaceRow
+            <WorkspaceRowGroup
               key={row.key}
               row={row}
               onToggleWorkspacePin={callbacks.onToggleWorkspacePin}
@@ -181,7 +182,7 @@ function TopLevelSectionView({
   const bodyNodes = (
     <>
       {resolved.leading ? (
-        <SidebarWorkspaceRow
+        <WorkspaceRowGroup
           key={resolved.leading.key}
           row={resolved.leading}
           onToggleWorkspacePin={callbacks.onToggleWorkspacePin}
@@ -237,6 +238,23 @@ function TopLevelSectionView({
   return inner;
 }
 
+function WorkspaceRowGroup(props: SidebarWorkspaceRowProps) {
+  const row = <SidebarWorkspaceRow {...props} />;
+  if (!props.row.disclosure) return row;
+  return (
+    <View>
+      {row}
+      {props.row.childRows?.map((child) => (
+        <WorkspaceRowGroup
+          key={child.key}
+          row={child}
+          onToggleWorkspacePin={props.onToggleWorkspacePin}
+        />
+      ))}
+    </View>
+  );
+}
+
 function GroupSectionView({
   section,
   callbacks,
@@ -257,7 +275,7 @@ function GroupSectionView({
       <>
         {resolved.leading ? (
           <View testID={resolved.leadingListTestID}>
-            <SidebarWorkspaceRow
+            <WorkspaceRowGroup
               key={resolved.leading.key}
               row={resolved.leading}
               onToggleWorkspacePin={callbacks.onToggleWorkspacePin}
@@ -278,14 +296,14 @@ function GroupSectionView({
     content = (
       <View testID={resolved.listTestID}>
         {resolved.leading ? (
-          <SidebarWorkspaceRow
+          <WorkspaceRowGroup
             key={resolved.leading.key}
             row={resolved.leading}
             onToggleWorkspacePin={callbacks.onToggleWorkspacePin}
           />
         ) : null}
         {resolved.items.map((row) => (
-          <SidebarWorkspaceRow
+          <WorkspaceRowGroup
             key={row.key}
             row={row}
             onToggleWorkspacePin={callbacks.onToggleWorkspacePin}
@@ -302,7 +320,7 @@ function GroupSectionView({
     content = (
       <>
         {resolved.leading ? (
-          <SidebarWorkspaceRow
+          <WorkspaceRowGroup
             key={resolved.leading.key}
             row={resolved.leading}
             onToggleWorkspacePin={callbacks.onToggleWorkspacePin}
@@ -426,7 +444,7 @@ function DraggableRowsBlock({
 
   const renderRow = useCallback(
     ({ item, isDragging }: SortableListRenderItemInfo<SidebarRowPlacement>) => (
-      <SidebarWorkspaceRow
+      <WorkspaceRowGroup
         row={item}
         onToggleWorkspacePin={onToggleWorkspacePin}
         draggable={!isSelectionMode}

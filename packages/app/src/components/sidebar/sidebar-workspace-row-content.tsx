@@ -9,12 +9,16 @@ import { Text, View, type PointerEvent, type ViewStyle } from "react-native";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import Check from "lucide-react-native/icons/check";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
 import CircleAlert from "lucide-react-native/icons/circle-alert";
 import Folder from "lucide-react-native/icons/folder";
 import FolderGit2 from "lucide-react-native/icons/folder-git-2";
 import Monitor from "lucide-react-native/icons/monitor";
 import { archivedMarkStyles, archivedRowRecedes } from "@/components/archived-mark";
-import { bySizing } from "@/components/ui/control-geometry";
+import { bySizing, TOUCH_TARGET } from "@/components/ui/control-geometry";
+import { PressHighlight } from "@/components/ui/press-highlight";
+import { getStatusBucketLabel } from "@/hooks/sidebar-status-view-model";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { ProjectStatusIndicator } from "@/components/sidebar/project-leading-visual";
 
@@ -160,6 +164,60 @@ export type SidebarWorkspaceRowSubject = Pick<
   | "prHint"
 >;
 
+export interface SidebarSubagentLabel {
+  title: string;
+  branch: string | null;
+  modelLabel: string | null;
+}
+
+export interface SidebarSubagentDisclosureProps {
+  count: number;
+  expanded: boolean;
+  attention: SidebarStateBucket | null;
+  onToggle: () => void;
+}
+
+// Keep this beside the row's pressable. A nested control would share its VoiceOver target
+// and send raw touch-start events to the workspace warmer.
+export function SidebarSubagentDisclosure({
+  workspaceKey,
+  count,
+  expanded,
+  attention,
+  onToggle,
+}: SidebarSubagentDisclosureProps & { workspaceKey: string }) {
+  const { t } = useTranslation();
+  const countLabel =
+    count === 1 ? t("subagents.pillLabelOne") : t("subagents.pillLabelMany", { count });
+  const status = expanded ? null : attention;
+  const label = status ? `${countLabel}, ${getStatusBucketLabel(status, t)}` : countLabel;
+  const Chevron = expanded ? ChevronDown : ChevronRight;
+  return (
+    <PressHighlight
+      testID={`sidebar-subagent-disclosure-${workspaceKey}`}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      aria-expanded={expanded}
+      onPress={onToggle}
+      style={styles.disclosure}
+    >
+      {status ? (
+        <View style={styles.disclosureStatus}>
+          {status === "needs_input" ? (
+            <ThemedCircleAlert
+              size={STATUS_INDICATOR_ALERT_SIZE}
+              uniProps={needsInputColorMapping}
+            />
+          ) : (
+            <View style={[styles.standaloneStatusDot, getStatusDotColorStyle(status)]} />
+          )}
+        </View>
+      ) : null}
+      <DensityIcon icon={Chevron} size="sm" color="foregroundMuted" strokeWidth={2.15} />
+    </PressHighlight>
+  );
+}
+
 // A selection checkbox while selecting, the project icon on rows that sit outside their project's
 // group, and the workspace status otherwise. A workspace with no project has no icon to show.
 function WorkspaceRowLeadingVisual({
@@ -214,6 +272,7 @@ function WorkspaceRowLeadingVisual({
 
 export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowContent({
   workspace,
+  subagent,
   hostBadge,
   leadingProjectName = null,
   leadingProjectIconDataUri = null,
@@ -233,6 +292,7 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
   children,
 }: {
   workspace: SidebarWorkspaceRowSubject;
+  subagent?: SidebarSubagentLabel;
   hostBadge?: HostBadgeModel | null;
   /** Hoisted rows use their project icon as the leading visual because no project row contains them. */
   leadingProjectName?: string | null;
@@ -260,11 +320,14 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
   const {
     settings: { workspaceTitleSource },
   } = useAppSettings();
-  const workspaceLabel = resolveSidebarWorkspacePrimaryLabel({ workspace, workspaceTitleSource });
+  const workspaceLabel = subagent
+    ? subagent.title
+    : resolveSidebarWorkspacePrimaryLabel({ workspace, workspaceTitleSource });
   // The workspace carries label names; their colors live in its host's catalog, so the row is
   // where the two meet — the meta line is handed finished definitions.
   const labels = useWorkspaceLabelDefinitions(workspace.serverId, workspace.labels);
   const { titleStyle, leadingStyle, metaStyle } = useRowTextStyles({
+    isSubagent: Boolean(subagent),
     isHovered,
     isBulkSelected,
     isCreating,
@@ -311,15 +374,19 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
             </WorkspaceTitleTrailing>
           </View>
           <View style={metaStyle}>
-            <WorkspaceMetaRow
-              currentBranch={workspace.currentBranch}
-              projectName={leadingProjectName}
-              hostBadge={hostBadge ?? null}
-              prHint={workspace.prHint}
-              serviceSummary={serviceSummary}
-              labels={labels}
-              workspace={workspace}
-            />
+            {subagent ? (
+              <SubagentMetaRow {...subagent} />
+            ) : (
+              <WorkspaceMetaRow
+                currentBranch={workspace.currentBranch}
+                projectName={leadingProjectName}
+                hostBadge={hostBadge ?? null}
+                prHint={workspace.prHint}
+                serviceSummary={serviceSummary}
+                labels={labels}
+                workspace={workspace}
+              />
+            )}
           </View>
         </View>
       </View>
@@ -332,8 +399,28 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
   );
 });
 
+function SubagentMetaRow({ branch, modelLabel }: SidebarSubagentLabel) {
+  if (!branch && !modelLabel) return null;
+  return (
+    <View style={styles.subagentMeta}>
+      {branch ? (
+        <Text style={styles.subagentMetaText} numberOfLines={1} ellipsizeMode="middle">
+          {branch}
+        </Text>
+      ) : null}
+      {modelLabel ? (
+        <Text style={[styles.subagentMetaText, !!branch && styles.subagentModel]} numberOfLines={1}>
+          {branch ? " · " : ""}
+          {modelLabel}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 /** How the row's state weighs its title, leading visual and meta line. */
 function useRowTextStyles({
+  isSubagent,
   isHovered,
   isBulkSelected,
   isCreating,
@@ -341,6 +428,7 @@ function useRowTextStyles({
   backdrop,
   isArchiving,
 }: {
+  isSubagent: boolean;
   isHovered: boolean;
   isBulkSelected: boolean;
   isCreating: boolean;
@@ -354,6 +442,7 @@ function useRowTextStyles({
     () => ({
       titleStyle: [
         styles.workspaceBranchText,
+        isSubagent && styles.subagentTitle,
         highlighted && styles.workspaceBranchTextHovered,
         isCreating && styles.workspaceBranchTextCreating,
         receded && archivedMarkStyles.receded,
@@ -362,7 +451,7 @@ function useRowTextStyles({
       leadingStyle: [styles.leadingVisualWrapper, isArchiving && styles.archivingDimmed],
       metaStyle: [receded && archivedMarkStyles.receded, isArchiving && styles.archivingDimmed],
     }),
-    [highlighted, isCreating, receded, isArchiving],
+    [highlighted, isCreating, receded, isArchiving, isSubagent],
   );
 }
 
@@ -786,6 +875,42 @@ const styles = StyleSheet.create((theme) => {
   return {
     workspaceRowContent: {
       position: "relative",
+    },
+    disclosure: {
+      position: "absolute",
+      right: 0,
+      top: 0,
+      bottom: metrics.itemGap,
+      width: TOUCH_TARGET,
+      minHeight: TOUCH_TARGET,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    disclosureStatus: {
+      position: "absolute",
+      left: 0,
+      width: STATUS_INDICATOR_ALERT_SIZE,
+      alignItems: "center",
+    },
+    subagentTitle: {
+      fontSize: theme.fontSize.base + 1,
+    },
+    subagentMeta: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginTop: 1,
+      minWidth: 0,
+    },
+    subagentMetaText: {
+      color: theme.colors.foregroundMuted,
+      fontSize: metrics.groupFontSize,
+      lineHeight: metrics.metaLine + 1,
+      flexShrink: 1,
+      minWidth: 0,
+    },
+    subagentModel: {
+      flexShrink: 0,
+      maxWidth: "50%",
     },
     workspaceRowMain: {
       flexDirection: "row",

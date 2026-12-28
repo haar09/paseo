@@ -1,5 +1,7 @@
 import type { SidebarStateBucket } from "@/hooks/sidebar-workspaces-view-model";
 
+export const SIDEBAR_WORKSPACE_LIMIT = 7;
+
 export type SidebarGroupVisibilityPolicy<T> =
   | { kind: "pinned" }
   | { kind: "workspaces"; getStatusBucket: (item: T) => SidebarStateBucket };
@@ -103,7 +105,7 @@ export function partitionSidebarGroupRows<Item, Row, Order>(args: {
     };
   }
 
-  const limit = policy.kind === "pinned" ? 20 : 7;
+  const limit = policy.kind === "pinned" ? 20 : SIDEBAR_WORKSPACE_LIMIT;
   const allItems: Row[] = [];
   const baselineItems: Row[] = [];
   const overflowItems: Row[] = [];
@@ -143,11 +145,20 @@ export function partitionSidebarGroupRows<Item, Row, Order>(args: {
   };
 }
 
+interface VisibleRow {
+  key: string;
+  childRows?: readonly VisibleRow[];
+}
+
+function includesSelection(row: VisibleRow, key: string): boolean {
+  return row.key === key || Boolean(row.childRows?.some((child) => includesSelection(child, key)));
+}
+
 /**
  * Resolves a partitioned section's visible rows, collapsed peek, promoted overflow leader, and
  * "Show more" state against `activeSelectionKey` without touching structural placement.
  */
-export function resolveSidebarGroupVisibility<Row extends { key: string }, Order>(
+export function resolveSidebarGroupVisibility<Row extends VisibleRow, Order>(
   rows: SidebarRowVisibility<Row, Order> | null,
   activeSelectionKey: string | null,
 ): ResolvedSidebarRowVisibility<Row, Order> {
@@ -180,7 +191,7 @@ export function resolveSidebarGroupVisibility<Row extends { key: string }, Order
     case "truncated": {
       const matchedOverflow =
         activeSelectionKey !== null
-          ? (rows.overflowItems.find((row) => row.key === activeSelectionKey) ?? null)
+          ? (rows.overflowItems.find((row) => includesSelection(row, activeSelectionKey)) ?? null)
           : null;
       const hiddenCount = rows.overflowItems.length - (matchedOverflow ? 1 : 0);
       const canToggle = hiddenCount > 0;

@@ -3,7 +3,7 @@ import { useWorkspaceRowPress } from "../../../../../modules/paseo-press-feedbac
 import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { isIOS } from "@/constants/platform";
-import { View, type GestureResponderEvent, type ViewStyle } from "react-native";
+import { Keyboard, View, type GestureResponderEvent, type ViewStyle } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 
 import {
@@ -18,6 +18,9 @@ import {
 } from "@/components/sidebar/sidebar-workspace-menu";
 import {
   resolveTrailingActionVisibility,
+  SidebarSubagentDisclosure,
+  type SidebarSubagentDisclosureProps,
+  type SidebarSubagentLabel,
   SidebarWorkspaceRowContent,
   SidebarWorkspaceRowFrame,
   SidebarWorkspaceTrailingActionBase,
@@ -25,6 +28,7 @@ import {
   SidebarWorkspaceTrailingActionSlot,
   type SidebarWorkspaceTrailingPresentation,
 } from "@/components/sidebar/sidebar-workspace-row-content";
+import { TOUCH_TARGET } from "@/components/ui/control-geometry";
 import { useOpenKebabMenuVisibility } from "@/components/ui/use-open-kebab-menu-visibility";
 import { selectWorkspaceServiceSummary } from "@/components/sidebar/workspace-meta-row";
 import {
@@ -37,6 +41,7 @@ import { showsSidebarServiceStatus } from "@/constants/presentation";
 import { useToast } from "@/contexts/toast-context";
 import { DragHandle } from "@/dnd";
 import { useRevealsWithoutHover } from "@/hooks/hover-reveal";
+import { getStatusBucketLabel } from "@/hooks/sidebar-status-view-model";
 import type { ToggleSidebarWorkspacePin } from "@/hooks/use-sidebar-workspace-pin";
 import type { SidebarWorkspaceEntry } from "@/hooks/use-sidebar-workspaces-list";
 import { useWorkspaceClipboardActions } from "@/hooks/use-workspace-clipboard-actions";
@@ -51,6 +56,8 @@ import {
 } from "@/sidebar-selection";
 
 import type { SidebarSurfaceBackdrop } from "@/styles/surface-backdrop";
+import { usePanelStore } from "@/stores/panel-store";
+import { navigateToAgent } from "@/utils/navigate-to-agent";
 import type { ShortcutKey } from "@/utils/format-shortcut";
 import { redirectIfArchivingActiveWorkspace } from "@/utils/sidebar-workspace-archive-redirect";
 import { useWorkspaceArchive } from "@/workspace/use-workspace-archive";
@@ -113,7 +120,7 @@ function SidebarWorkspaceRowBound({
   draggable: boolean;
   isDragging: boolean;
 }) {
-  const { hostBadge, project, canPin } = row;
+  const { hostBadge, project, canPin, subagentLink } = row;
   const leadingProjectName = project?.name ?? null;
   const leadingProjectIconDataUri = project?.icon ?? null;
 
@@ -123,15 +130,48 @@ function SidebarWorkspaceRowBound({
   const { openWorkspace, warmWorkspace } = useSidebarWorkspaceSwitch();
   const [isHidingWorkspace, setIsHidingWorkspace] = useState(false);
   const rename = useSidebarWorkspaceRename(workspace);
+  const agentId = subagentLink?.agentId;
+  const subagent = useMemo(() => {
+    if (!subagentLink) return undefined;
+    const title = subagentLink.title ?? workspace.name;
+    const branch = workspace.currentBranch === title ? null : workspace.currentBranch;
+    const { modelLabel } = subagentLink;
+    const status =
+      workspace.statusBucket === "done" ? null : getStatusBucketLabel(workspace.statusBucket, t);
+    const accessibilityLabel = [title, branch, modelLabel, status].filter(Boolean).join(", ");
+    return { title, branch, modelLabel, accessibilityLabel };
+  }, [subagentLink, workspace.name, workspace.currentBranch, workspace.statusBucket, t]);
+  const disclosure = useMemo(
+    () =>
+      row.disclosure && {
+        ...row.disclosure,
+        onToggle: () => stores.toggleExpanded(`subagents:${row.key}`),
+      },
+    [row.disclosure, row.key, stores],
+  );
 
   const handleOpen = useCallback(
     (nativeTimestampMs?: number) => {
+      if (agentId) {
+        const panels = usePanelStore.getState();
+        if (panels.mobilePanel.target === "agent-list") {
+          Keyboard.dismiss();
+          panels.closeWorkspaceSidebar();
+        }
+        navigateToAgent({
+          serverId: workspace.serverId,
+          workspaceId: workspace.workspaceId,
+          agentId,
+          asTab: true,
+        });
+        return;
+      }
       openWorkspace(
         { serverId: workspace.serverId, workspaceId: workspace.workspaceId },
         nativeTimestampMs !== undefined ? { nativeTimestampMs } : undefined,
       );
     },
-    [openWorkspace, workspace.serverId, workspace.workspaceId],
+    [agentId, openWorkspace, workspace.serverId, workspace.workspaceId],
   );
 
   const handleWarm = useCallback(
@@ -213,6 +253,8 @@ function SidebarWorkspaceRowBound({
     <>
       <SidebarWorkspaceRowInner
         workspace={workspace}
+        subagent={subagent}
+        disclosure={disclosure}
         hostBadge={hostBadge}
         leadingProjectName={leadingProjectName}
         leadingProjectIconDataUri={leadingProjectIconDataUri}
@@ -245,6 +287,8 @@ function SidebarWorkspaceRowBound({
 
 interface SidebarWorkspaceRowInnerProps {
   workspace: SidebarWorkspaceEntry;
+  subagent?: SidebarSubagentLabel & { accessibilityLabel: string };
+  disclosure?: SidebarSubagentDisclosureProps;
   hostBadge: HostBadgeModel | null;
   leadingProjectName: string | null;
   leadingProjectIconDataUri: string | null;
@@ -278,6 +322,8 @@ function readTouchTimestampMs(event: GestureResponderEvent | undefined): number 
 
 function SidebarWorkspaceRowInner({
   workspace,
+  subagent,
+  disclosure,
   hostBadge,
   leadingProjectName,
   leadingProjectIconDataUri,
@@ -413,6 +459,8 @@ function SidebarWorkspaceRowInner({
         });
         const workspaceRowStyle = getSidebarWorkspaceRowStyle({
           isDragging,
+          subagent,
+          hasDisclosure: Boolean(disclosure),
           fillStyle:
             restingBackdrop === sidebarSurface
               ? undefined
@@ -455,6 +503,7 @@ function SidebarWorkspaceRowInner({
               aria-selected={isSelectionMode ? undefined : selected}
               aria-checked={isSelectionMode ? isBulkSelected : undefined}
               accessibilityRole={isSelectionMode ? "checkbox" : "button"}
+              accessibilityLabel={subagent?.accessibilityLabel}
               accessibilityState={accessibilityState}
               style={workspaceRowStyle}
               highlightStyle={isEditingTitle ? undefined : surfaceStyles.selected}
@@ -467,6 +516,7 @@ function SidebarWorkspaceRowInner({
             >
               <SidebarWorkspaceRowContent
                 workspace={workspace}
+                subagent={subagent}
                 hostBadge={hostBadge}
                 leadingProjectName={leadingProjectName}
                 leadingProjectIconDataUri={leadingProjectIconDataUri}
@@ -512,6 +562,9 @@ function SidebarWorkspaceRowInner({
               </SidebarWorkspaceRowContent>
               {feedback}
             </SidebarWorkspaceContextMenu>
+            {disclosure ? (
+              <SidebarSubagentDisclosure {...disclosure} workspaceKey={workspace.workspaceKey} />
+            ) : null}
           </View>
         );
         return draggable ? (
@@ -622,14 +675,21 @@ function SidebarWorkspaceActionSlot({
 
 function getSidebarWorkspaceRowStyle({
   isDragging,
+  subagent,
+  hasDisclosure,
   fillStyle,
 }: {
   isDragging: boolean;
+  subagent?: SidebarSubagentLabel;
+  hasDisclosure: boolean;
   fillStyle: ViewStyle | undefined;
 }) {
   return [
     styles.workspaceRow,
     isIOS && styles.spaciousRow,
+    subagent && styles.subagentRow,
+    Boolean(subagent?.branch || subagent?.modelLabel) && styles.subagentRowWithMeta,
+    hasDisclosure && styles.rowWithDisclosure,
     fillStyle,
     isDragging && styles.workspaceRowDragging,
   ];
@@ -660,6 +720,18 @@ const styles = StyleSheet.create((theme) => {
       paddingLeft: theme.spacing[3],
       borderRadius: theme.borderRadius["2xl"],
       borderCurve: "continuous",
+    },
+    rowWithDisclosure: {
+      paddingRight: TOUCH_TARGET,
+    },
+    subagentRow: {
+      marginLeft: theme.spacing[6] + 1,
+      minHeight: TOUCH_TARGET,
+      paddingVertical: metrics.rowPadding,
+      marginBottom: 0,
+    },
+    subagentRowWithMeta: {
+      minHeight: metrics.titleLine + metrics.metaLine + theme.spacing[5],
     },
     workspaceRowDragging: {
       borderWidth: 1,
