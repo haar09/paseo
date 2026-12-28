@@ -1,3 +1,4 @@
+import { PressFeedback } from "@/components/ui/press-feedback";
 import type { PhoneShortcut } from "@/sidebar-nav/phone-shortcuts";
 import { ShortcutRows } from "./shortcut-rows";
 import { useCallback, useMemo, useRef, useState, type ReactElement } from "react";
@@ -103,7 +104,11 @@ export function PhoneMoreSheet({
         accessibilityLabel={t("sidebar.actions.more")}
         testID="sidebar-more"
       >
-        <Icon name="more" />
+        {({ pressed }) => (
+          <PressFeedback pressed={pressed}>
+            <Icon name="more" />
+          </PressFeedback>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent
         sheetTitle={t("sidebar.actions.more")}

@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -46,6 +47,7 @@ import {
   IsolatedBottomSheetModal,
   useIsolatedBottomSheetVisibility,
   useOverlayDismissal,
+  useSheetPresence,
   type ContextBridge,
 } from "@/components/ui/isolated-bottom-sheet-modal";
 import {
@@ -55,7 +57,7 @@ import {
 } from "@/components/adaptive-modal-sheet";
 import { SPACING, type Theme } from "@/styles/theme";
 import { useRetainedPanelActive } from "@/components/retained-panel";
-import { useMenuContext, MenuContextProvider } from "./menu-context";
+import { useMenuContext, MenuContextProvider, type MenuContextValue } from "./menu-context";
 import { MenuPage } from "./menu-item";
 import { currentPageId, isSubPageOpen } from "./menu-navigation";
 import { AnchoredSurface, MenuOverlay } from "./menu-overlay";
@@ -177,7 +179,7 @@ export function MenuSurface(props: MenuSurfaceProps): ReactElement | null {
     open,
     active,
     isSheet,
-    onDismissed: props.onDismissed,
+    onDismissed: isIOS && !isSheet ? undefined : props.onDismissed,
   });
 
   // An open page whose definition went away (its row was removed) falls back to its parent, so
@@ -193,13 +195,74 @@ export function MenuSurface(props: MenuSurfaceProps): ReactElement | null {
   useEffect(() => {
     if (!active && open) setOpen(false);
   }, [active, open, setOpen]);
-  // A sheet outlives `open` until it has dismissed; a popover has nothing to finish.
+  // Sheets and iOS popovers stay mounted through native dismissal.
   if (isSheet) {
     return sheetMounted ? <MenuSheetSurface {...props} onDismissed={handleSheetDismissed} /> : null;
   }
+  if (isIOS) return active ? <IOSMenuPopoverPresence {...props} /> : null;
   // Portals escape the hidden panel. Remove the surface in its inactive commit,
   // before freezing can suspend an async menu action's closing update.
   return open && active ? <MenuPopoverSurface {...props} /> : null;
+}
+
+function IOSMenuPopoverPresence(props: MenuSurfaceProps): ReactElement | null {
+  const { open, selectionClosing, completeDismissal } = useMenuContext("MenuSurface");
+  const { onDismissed } = props;
+  const shouldStayOpen = open && !selectionClosing;
+  const { mounted, release } = useSheetPresence(open);
+  const [exitFinished, setExitFinished] = useState(false);
+  const [shown, setShown] = useState(false);
+  const [dismissing, setDismissing] = useState(false);
+  const finishExit = useCallback(() => setExitFinished(true), []);
+  const handleShow = useCallback(() => setShown(true), []);
+  const handleDismiss = useCallback(() => {
+    setShown(false);
+    setExitFinished(false);
+    setDismissing(false);
+    completeDismissal();
+    if (!open) {
+      release();
+      onDismissed?.();
+    }
+  }, [completeDismissal, open, release, onDismissed]);
+
+  if (!mounted && (exitFinished || shown || dismissing)) {
+    setExitFinished(false);
+    setShown(false);
+    setDismissing(false);
+  } else if (mounted && shown && exitFinished && !shouldStayOpen && !dismissing) {
+    // UIKit can only acknowledge dismissal after its presentation has started.
+    setDismissing(true);
+  } else if (shouldStayOpen && exitFinished && !dismissing) {
+    setExitFinished(false);
+  }
+  return mounted ? (
+    <MenuPopoverSurface
+      {...props}
+      nativeVisible={!dismissing}
+      presented={shown}
+      onExited={finishExit}
+      onShow={handleShow}
+      onDismiss={handleDismiss}
+    />
+  ) : null;
+}
+
+// setOpen clears navigation and point anchors. Keep the last open frame through the iOS exit
+// so a submenu or sheet page does not jump back to the root before it leaves.
+function useClosingMenuFrame(menu: MenuContextValue): MenuContextValue {
+  const lastOpen = useRef(menu);
+  const open = menu.open && !menu.selectionClosing;
+  useLayoutEffect(() => {
+    if (open) lastOpen.current = menu;
+  }, [menu, open]);
+  if (!isIOS || open) return menu;
+  return {
+    ...menu,
+    open: false,
+    path: lastOpen.current.path,
+    anchorRect: lastOpen.current.anchorRect,
+  };
 }
 
 function useSubAnchors(): {
@@ -274,9 +337,23 @@ function MenuPopoverSurface({
   scrollable,
   testID,
   keyboardFocusScope,
-}: MenuSurfaceProps): ReactElement | null {
-  const menu = useMenuContext("MenuSurface");
+  nativeVisible,
+  presented,
+  onExited,
+  onShow,
+  onDismiss,
+}: MenuSurfaceProps & {
+  nativeVisible?: boolean;
+  presented?: boolean;
+  onExited?: () => void;
+  onShow?: () => void;
+  onDismiss?: () => void;
+}): ReactElement | null {
+  const menu = useClosingMenuFrame(useMenuContext("MenuSurface"));
+  const { registerDismissal } = menu;
+  useLayoutEffect(() => (isIOS ? registerDismissal() : undefined), [registerDismissal]);
   const { value: surfaceValue, getAnchor } = useSubAnchors();
+  const closing = isIOS && (!menu.open || nativeVisible === false);
 
   const handleClose = useCallback(() => menu.setOpen(false), [menu]);
 
@@ -311,11 +388,22 @@ function MenuPopoverSurface({
 
   return (
     <MenuSurfaceContext.Provider value={hoverValue}>
-      <MenuOverlay visible={menu.open} onClose={handleClose} restoreFocusRef={menu.triggerRef}>
+      <MenuOverlay
+        visible={isIOS || menu.open}
+        nativeVisible={nativeVisible}
+        closing={closing}
+        onClose={handleClose}
+        onShow={onShow}
+        onDismiss={onDismiss}
+        restoreFocusRef={menu.triggerRef}
+      >
         <>
           <AnchoredSurface
-            open={menu.open}
+            open={isIOS || menu.open}
+            closing={closing}
             onClose={handleClose}
+            presented={presented}
+            onExited={onExited}
             anchorRect={menu.anchorRect}
             anchorRef={menu.triggerRef}
             side={side}
@@ -340,6 +428,7 @@ function MenuPopoverSurface({
               key={page.id}
               page={page}
               depth={depth}
+              closing={closing}
               anchorRef={getAnchor(page.id)}
               minWidth={minWidth}
               maxHeight={maxHeight}
@@ -361,6 +450,7 @@ function MenuPopoverSurface({
 function MenuFlyout({
   page,
   depth,
+  closing,
   anchorRef,
   minWidth,
   maxHeight,
@@ -369,6 +459,7 @@ function MenuFlyout({
 }: {
   page: MenuPageDefinition;
   depth: number;
+  closing: boolean;
   anchorRef: React.RefObject<View | null> | null;
   minWidth?: number;
   maxHeight?: number;
@@ -399,6 +490,7 @@ function MenuFlyout({
   return (
     <AnchoredSurface
       open
+      closing={closing}
       onClose={handleClose}
       anchorRect={null}
       anchorRef={anchorRef}
@@ -421,6 +513,8 @@ function MenuFlyout({
   );
 }
 
+function ignoreMenuBack() {}
+
 function MenuSheetSurface({
   children,
   pages = [],
@@ -432,7 +526,14 @@ function MenuSheetSurface({
   onDismissed,
 }: MenuSurfaceProps & { onDismissed: () => void }): ReactElement | null {
   const { height: windowHeight } = useWindowDimensions();
-  const menu = useMenuContext("MenuSurface");
+  const menu = useClosingMenuFrame(useMenuContext("MenuSurface"));
+  const { registerDismissal, completeDismissal } = menu;
+  const [nativeClosing, setNativeClosing] = useState(false);
+  const bodyInert = isIOS && (!menu.open || nativeClosing);
+  const handleSheetAnimate = useCallback((_fromIndex: number, toIndex: number) => {
+    setNativeClosing(toIndex === -1);
+  }, []);
+  useLayoutEffect(() => (isIOS ? registerDismissal() : undefined), [registerDismissal]);
   const { value: surfaceValue } = useSubAnchors();
   const sheetDataSet = useMemo(
     () => (keyboardFocusScope ? { keyboardScope: keyboardFocusScope } : undefined),
@@ -440,13 +541,18 @@ function MenuSheetSurface({
   );
 
   const handleClose = useCallback(() => menu.setOpen(false), [menu]);
+  const handleDismissed = useCallback(() => {
+    if (isIOS) setNativeClosing(false);
+    onDismissed();
+    if (isIOS) completeDismissal();
+  }, [completeDismissal, onDismissed]);
   const { sheetRef, handleSheetChange, handleSheetDismiss } = useIsolatedBottomSheetVisibility({
     visible: menu.open,
     isEnabled: true,
     onClose: handleClose,
     // Android Back steps back through the pages before it closes the sheet.
     onBack: menu.goBack,
-    onDismissed,
+    onDismissed: handleDismissed,
   });
 
   const openPageId = currentPageId(menu.path);
@@ -458,7 +564,8 @@ function MenuSheetSurface({
   const isRawCanvas = !fillPage && pageScrollable === false;
   const maxDynamicContentSize = windowHeight * 0.8;
   const headerTitle = listPage ? listPage.title : sheetTitle;
-  const onHeaderBack = listPage ? menu.goBack : null;
+  const goBack = bodyInert ? ignoreMenuBack : menu.goBack;
+  const onHeaderBack = listPage ? goBack : null;
   const headerTrailing = listPage ? undefined : sheetTrailing;
 
   // The sheet's content is teleported out of this subtree, so both menu contexts have to be
@@ -481,7 +588,10 @@ function MenuSheetSurface({
 
     if (fillPage) {
       return (
-        <MenuSheetFillFrame testID={testID ? `${testID}-${fillPage.id}` : undefined}>
+        <MenuSheetFillFrame
+          inert={bodyInert}
+          testID={testID ? `${testID}-${fillPage.id}` : undefined}
+        >
           {fillPage.content}
         </MenuSheetFillFrame>
       );
@@ -490,6 +600,7 @@ function MenuSheetSurface({
     if (isRawCanvas) {
       return (
         <MenuSheetCanvasBody
+          inert={bodyInert}
           headerTitle={headerTitle}
           onHeaderBack={onHeaderBack}
           headerTrailing={headerTrailing}
@@ -504,7 +615,7 @@ function MenuSheetSurface({
     }
 
     return (
-      <MenuSheetScrollView dataSet={sheetDataSet} testID={testID}>
+      <MenuSheetScrollView inert={bodyInert} dataSet={sheetDataSet} testID={testID}>
         {headerTitle ? (
           <MenuSheetHeader title={headerTitle} onBack={onHeaderBack} trailing={headerTrailing} />
         ) : null}
@@ -528,6 +639,7 @@ function MenuSheetSurface({
       enableContentPanningGesture={!fillPage}
       maxDynamicContentSize={maxDynamicContentSize}
       onChange={handleSheetChange}
+      onAnimate={isIOS ? handleSheetAnimate : undefined}
       onDismiss={handleSheetDismiss}
       backdropOpacity={0.45}
       enablePanDownToClose
@@ -550,7 +662,13 @@ function MenuSheetSurface({
  * use Gorhom's gesture-integrated scrollers), `BottomSafeAreaInset` (clearing Android 3-button nav
  * and iOS home indicator once), and `MenuSheetHeader` fixed at the top.
  */
+const INERT_MENU_BODY = {
+  pointerEvents: "none",
+  accessibilityElementsHidden: true,
+} as const;
+
 function MenuSheetCanvasBody({
+  inert,
   headerTitle,
   onHeaderBack,
   headerTrailing,
@@ -560,6 +678,7 @@ function MenuSheetCanvasBody({
   testID,
   children,
 }: {
+  inert: boolean;
   headerTitle?: string;
   onHeaderBack: (() => void) | null;
   headerTrailing?: ReactNode;
@@ -891,6 +1010,7 @@ function MenuSheetCanvasBody({
     <Animated.View style={frameStyle}>
       <SafeAreaInsetsContext.Provider value={contentInsets}>
         <BottomSafeAreaInset
+          {...(inert ? INERT_MENU_BODY : null)}
           dataSet={dataSet}
           onLayout={handleFrameLayout}
           style={insetStyle}
@@ -944,11 +1064,19 @@ function MenuSheetCanvasBody({
   );
 }
 
-function MenuSheetFillFrame({ testID, children }: { testID?: string; children: ReactNode }) {
+function MenuSheetFillFrame({
+  inert,
+  testID,
+  children,
+}: {
+  inert: boolean;
+  testID?: string;
+  children: ReactNode;
+}) {
   const { paddingStyle, contentInsets } = useContentAreaFrameInsets();
   const frameStyle = useMemo(() => [styles.fillPage, paddingStyle], [paddingStyle]);
   return (
-    <View style={frameStyle} testID={testID}>
+    <View {...(inert ? INERT_MENU_BODY : null)} style={frameStyle} testID={testID}>
       <SafeAreaInsetsContext.Provider value={contentInsets}>
         {children}
       </SafeAreaInsetsContext.Provider>
@@ -961,10 +1089,12 @@ function MenuSheetFillFrame({ testID, children }: { testID?: string; children: R
  * horizontal `contentArea`, not the ones left where the menu was opened: inside a sheet tab, none is.
  */
 function MenuSheetScrollView({
+  inert,
   dataSet,
   testID,
   children,
 }: {
+  inert: boolean;
   dataSet: { keyboardScope: KeyboardFocusScope } | undefined;
   testID?: string;
   children: ReactNode;
@@ -983,6 +1113,7 @@ function MenuSheetScrollView({
   );
   return (
     <BottomSheetScrollView
+      {...(inert ? INERT_MENU_BODY : null)}
       dataSet={dataSet}
       contentContainerStyle={contentStyle}
       keyboardShouldPersistTaps="handled"

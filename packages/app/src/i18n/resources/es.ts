@@ -290,6 +290,7 @@ export const es: TranslationResources = {
       retry: "Reintentar",
     },
     attachments: {
+      addMedia: "Añadir foto o vídeo",
       addImage: "Agregar imagen",
       pasteImage: "Pegar imagen",
       addFile: "Upload file",
@@ -474,8 +475,7 @@ export const es: TranslationResources = {
       closeImage: "Cerrar imagen",
       sharePhoto: "Guardar o compartir imagen",
       sharePhotoFailed: "No se pudo guardar ni compartir la imagen",
-      loadVideo: "Cargar vídeo · {{size}} MB",
-      videoUpdate: "Actualiza el host para reproducir el vídeo",
+      loadVideo: "Reproducir vídeo",
       videoRetry: "Vídeo no disponible · Reintentar",
       imageLoadFailed: "No se pudo cargar la imagen",
       imageUnavailable: "Imagen no disponible",
@@ -2015,6 +2015,8 @@ export const es: TranslationResources = {
     failed: "No se pudo cargar el historial anterior",
   },
   imageAttachmentPicker: {
+    mediaPermissionMessage: "Permite el acceso a tu fototeca para adjuntar fotos y vídeos.",
+    failedToSelectMedia: "No se pudieron seleccionar fotos o vídeos.",
     permissionTitle: "Permiso requerido",
     permissionMessage: "Permita el acceso a su biblioteca de fotos para adjuntar imágenes.",
     errorTitle: "Error",

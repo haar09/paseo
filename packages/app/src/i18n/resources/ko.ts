@@ -289,6 +289,7 @@ export const ko: TranslationResources = {
       retry: "다시 시도",
     },
     attachments: {
+      addMedia: "사진 또는 동영상 추가",
       addImage: "이미지 추가",
       pasteImage: "이미지 붙여넣기",
       addFile: "파일 업로드",
@@ -471,8 +472,7 @@ export const ko: TranslationResources = {
       closeImage: "이미지 닫기",
       sharePhoto: "이미지 저장 또는 공유",
       sharePhotoFailed: "이미지를 저장하거나 공유할 수 없습니다",
-      loadVideo: "동영상 불러오기 · {{size}} MB",
-      videoUpdate: "동영상을 재생하려면 호스트를 업데이트하세요",
+      loadVideo: "동영상 재생",
       videoRetry: "동영상을 재생할 수 없음 · 재시도",
       imageLoadFailed: "이미지를 불러올 수 없습니다",
       imageUnavailable: "이미지를 사용할 수 없습니다",
@@ -2009,6 +2009,8 @@ export const ko: TranslationResources = {
     failed: "이전 기록을 불러올 수 없습니다",
   },
   imageAttachmentPicker: {
+    mediaPermissionMessage: "사진과 동영상을 첨부하려면 사진 보관함 접근을 허용하세요.",
+    failedToSelectMedia: "사진 또는 동영상을 선택할 수 없습니다.",
     permissionTitle: "권한 필요",
     permissionMessage: "이미지를 첨부하려면 사진 라이브러리 접근을 허용해 주세요.",
     errorTitle: "오류",

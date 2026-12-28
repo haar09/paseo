@@ -1,3 +1,4 @@
+import type { ExpoImagePickerAssetLike } from "./picked-image-normalizer";
 import { useCallback, useRef } from "react";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
@@ -106,6 +107,45 @@ export function selectedFileFromPickerAsset(input: {
       return files.bytes(asset.uri);
     },
   };
+}
+
+type LibraryAsset = ExpoImagePickerAssetLike & { type?: string | null; fileSize?: number };
+
+const videoTypes: Record<string, string> = {
+  mov: "video/quicktime",
+  mp4: "video/mp4",
+  m4v: "video/x-m4v",
+  webm: "video/webm",
+};
+
+export function splitLibraryAssets(
+  assets: readonly LibraryAsset[],
+  files: PickedFileAccess = nativeFiles,
+) {
+  const images: LibraryAsset[] = [];
+  const videos: SelectedFile[] = [];
+  for (const asset of assets) {
+    const cachedName = asset.uri.split("/").pop()?.split(/[?#]/)[0];
+    const name = asset.fileName?.trim() || cachedName || "video";
+    const extension = /\.(mov|mp4|m4v|webm)$/i.exec(name)?.[1]?.toLowerCase();
+    const isVideo =
+      asset.type === "video" || asset.mimeType?.startsWith("video/") || (!asset.type && extension);
+    if (!isVideo) {
+      images.push(asset);
+      continue;
+    }
+
+    const mimeType = asset.mimeType?.startsWith("video/")
+      ? asset.mimeType
+      : (videoTypes[extension ?? ""] ?? "video/mp4");
+    videos.push(
+      selectedFileFromPickerAsset({
+        asset: { uri: asset.uri, name, mimeType, size: asset.fileSize },
+        files,
+      }),
+    );
+  }
+  return { images, videos };
 }
 
 export function useFilePicker() {

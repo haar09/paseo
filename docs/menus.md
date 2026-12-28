@@ -37,14 +37,13 @@ callbacks, so the two can't drift.
 
 ## Selecting an item on iOS
 
-An item that closes the menu runs its action after a fixed grace period on iOS, not immediately:
-a native presenter launched while UIKit is still tearing down the surface can hang. Both surfaces
-unmount the moment the menu closes, so the wait is a timer rather than the surface's own dismissal
-callback — a callback fired from inside a subtree that is being removed is racing its own removal,
-and it loses. Selections used to be dropped entirely for exactly that reason.
+An item that closes the menu runs its action after the surface reports dismissal on iOS. An
+anchored menu finishes its fade before UIKit dismisses its host. A bottom sheet waits for Gorhom's
+dismissal callback. If navigation removes the surface before it can report dismissal, a short
+grace period gives UIKit time to finish. Launching a native presenter during teardown can hang.
 
-The consequence for callers: an `onSelect` on iOS runs a beat after the press. Don't add a second
-delay on top of it, and don't read state that the same press mutated.
+An `onSelect` on iOS therefore runs after the exit. Avoid adding another delay or relying on state
+that the same press just changed.
 
 This is why a row inside a menu surface goes through `selectItem` rather than calling its handler
 from its own `Pressable`. `MenuItem` is not the only row shape on the engine — `ComposerTrackRow`
@@ -214,13 +213,10 @@ its own.
   surface's rect when the animation ends and writes it back as inline top/left/width/height 750ms
   after the start. Whatever moved or resized the surface in between was undone: content that
   grew once its data arrived left the menu clipped, or hanging over its anchor, until it moved
-  again. `AnchoredSurface` plays the same keyframes through the Web Animations API on web, which
-  leaves no inline style; native keeps the Reanimated `Keyframe`.
-- **Animate only once placed.** The entering animation must run at the final position, not end
-  unseen at the off-screen measuring position. Native remounts the surface when its position
-  resolves, because Reanimated's `entering` runs only on mount. Web keeps the surface mounted and
-  starts its Web Animations entering animation on placement, so a popover's content mounts once
-  per open.
+  again. `AnchoredSurface` uses the Web Animations API on web, which leaves no inline style.
+- **Animate only once placed.** Android remounts the surface at its final position so the
+  Reanimated entrance starts there. iOS and web keep the measured content mounted and start the
+  animation at placement. iOS holds the menu's anchor and page stack through the exit.
 - **Sheets size to content.** `enableDynamicSizing`, not fixed snap points. A pushed page is
   rarely the height of the page before it. A fill page is the one exception.
 - **The sheet's content is teleported out of the menu's subtree**, so `MenuSheetSurface` rebuilds

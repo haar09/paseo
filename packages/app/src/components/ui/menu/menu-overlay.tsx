@@ -1,3 +1,4 @@
+import { useSystemReducedMotion } from "@/hooks/use-system-reduced-motion";
 import { iosGroupColor } from "@/styles/ios-surfaces";
 import { ActionScope } from "@/actions";
 import { navigateMenuKeyboard } from "./keyboard-navigation";
@@ -24,7 +25,15 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
-import { Keyframe, runOnJS } from "react-native-reanimated";
+import {
+  Easing,
+  Keyframe,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { StyleSheet } from "react-native-unistyles";
 import { FloatingScrollView, FloatingSurface } from "@/components/ui/floating";
 import { isIOS, isWeb } from "@/constants/platform";
@@ -62,10 +71,11 @@ const WEB_CONTENT_ENTERING_KEYFRAMES: PropertyIndexedKeyframes = {
 /** Web plays the same keyframes itself; see `useWebContentEntering`. */
 const nativeContentEntering = isWeb ? undefined : contentEntering;
 
-const contentExiting = new Keyframe({
-  0: { opacity: 1, transform: [{ scale: 1 }] },
-  100: { opacity: 0, transform: [{ scale: 0.97 }] },
-}).duration(100);
+const IOS_CONTENT_TIMING = {
+  easing: Easing.bezier(0.23, 1, 0.32, 1),
+  reduceMotion: ReduceMotion.Never,
+};
+const IOS_CONTENT_EXITING_MS = 150;
 
 /**
  * On web the surface enters through the Web Animations API rather than Reanimated. Reanimated's
@@ -242,6 +252,8 @@ export function useAnchoredPosition({
 export interface AnchoredSurfaceProps {
   open: boolean;
   onClose: () => void;
+  closing?: boolean;
+  presented?: boolean;
   onExited?: () => void;
   anchorRect: Rect | null;
   anchorRef: React.RefObject<View | null>;
@@ -309,14 +321,53 @@ function buildAnchoredFrameStyle({
   ];
 }
 
-function buildSurfaceExiting(placed: boolean, onExited?: () => void) {
-  if (!placed || isWeb || !onExited) return undefined;
-  return contentExiting.withCallback((finished) => {
-    "worklet";
-    if (finished) {
-      runOnJS(onExited)();
+function useContentMotion(placed: boolean, closing = false, onExited?: () => void) {
+  const progress = useSharedValue(0);
+  const reducedMotion = useSystemReducedMotion();
+  const exitRef = useRef(onExited);
+  useLayoutEffect(() => {
+    exitRef.current = onExited;
+  }, [onExited]);
+  const exitGeneration = useRef(0);
+  const finishExit = useCallback((generation: number) => {
+    if (exitGeneration.current === generation) exitRef.current?.();
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!isIOS) return;
+    const generation = ++exitGeneration.current;
+    if (closing) {
+      progress.set(
+        withTiming(
+          0,
+          { ...IOS_CONTENT_TIMING, duration: placed ? IOS_CONTENT_EXITING_MS : 0 },
+          (finished) => {
+            if (finished) scheduleOnRN(finishExit, generation);
+          },
+        ),
+      );
+    } else if (placed) {
+      progress.set(withTiming(1, { ...IOS_CONTENT_TIMING, duration: 200 }));
     }
+
+    return () => {
+      exitGeneration.current += 1;
+    };
+  }, [closing, finishExit, placed, progress]);
+
+  const animatedStyle = useAnimatedStyle(() => {
+    if (!isIOS) return {};
+    const value = progress.get();
+    return {
+      opacity: value,
+      transform: reducedMotion ? [] : [{ scale: 0.95 + 0.05 * value }],
+    };
   });
+  return {
+    key: isIOS || isWeb || placed ? "placed" : "measuring",
+    entering: placed && !isIOS ? nativeContentEntering : undefined,
+    motionStyle: isIOS ? animatedStyle : undefined,
+  };
 }
 
 function useFocusFirstMenuItemOnPlace({
@@ -347,6 +398,8 @@ function useFocusFirstMenuItemOnPlace({
 export function AnchoredSurface({
   open,
   onClose,
+  closing,
+  presented = true,
   onExited,
   anchorRect,
   anchorRef,
@@ -392,12 +445,11 @@ export function AnchoredSurface({
 
   // The surface is placed once both measurements land. Until then it sits off-screen so it can
   // be measured, and it must not animate: an entering animation that ran there would be over
-  // before anyone saw the menu. Native remounts the surface on placement so Reanimated's
-  // `entering` starts from the final position. Web keeps it mounted and starts its own animation
-  // on placement: a remount would mount the content twice per open, running its effects and
-  // requests again and dropping its first state.
+  // before anyone saw the menu. Android remounts on placement for Reanimated's `entering`.
+  // iOS and web start their animations on placement without remounting the measured content.
   const placed = position !== null;
-  const surfaceKey = isWeb || placed ? "placed" : "measuring";
+  // UIKit can finish presenting later than the first measurement. Start on the visible surface.
+  const surfaceMotion = useContentMotion(placed && presented, closing, onExited);
 
   useWebContentEntering({ placed, surfaceNativeID });
   useFocusFirstMenuItemOnPlace({ open, placed, surfaceNativeID });
@@ -473,16 +525,16 @@ export function AnchoredSurface({
       ) : null}
       <View pointerEvents="box-none" style={frame.holder}>
         <FloatingSurface
-          key={surfaceKey}
+          key={surfaceMotion.key}
           collapsable={false}
           tabIndex={-1}
           nativeID={surfaceNativeID}
           testID={testID}
           dataSet={surfaceDataSet}
           style={styles.content}
+          motionStyle={surfaceMotion.motionStyle}
           frameStyle={frameStyle}
-          entering={placed ? nativeContentEntering : undefined}
-          exiting={buildSurfaceExiting(placed, onExited)}
+          entering={surfaceMotion.entering}
         >
           {scrollable ? (
             <FloatingScrollView
@@ -509,12 +561,20 @@ export function AnchoredSurface({
  */
 export function MenuOverlay({
   visible,
+  nativeVisible = visible,
+  closing = false,
   onClose,
+  onShow,
+  onDismiss,
   restoreFocusRef,
   children,
 }: {
   visible: boolean;
+  nativeVisible?: boolean;
+  closing?: boolean;
   onClose: () => void;
+  onShow?: () => void;
+  onDismiss?: () => void;
   restoreFocusRef?: RefObject<View | null>;
   children: ReactElement | null;
 }): ReactElement | null {
@@ -536,7 +596,7 @@ export function MenuOverlay({
   const overlayHandle = useOverlayRegistration({
     name: "paseo/menu",
     keys: ["Escape"],
-    active: visible,
+    active: visible && !closing,
     layer: floatingLayer,
     onKeyDown: handleOverlayKeyDown,
     restoreFocusRef,
@@ -552,6 +612,8 @@ export function MenuOverlay({
         }}
         ref={overlayHandle.ref}
         collapsable={false}
+        pointerEvents={closing ? "none" : undefined}
+        accessibilityElementsHidden={closing || undefined}
         style={[
           styles.overlay,
           isWeb ? styles.overlayWeb : null,
@@ -569,7 +631,9 @@ export function MenuOverlay({
 
   return (
     <Modal
-      visible={visible}
+      visible={nativeVisible}
+      onShow={onShow}
+      onDismiss={onDismiss}
       transparent
       animationType="none"
       statusBarTranslucent={Platform.OS === "android"}

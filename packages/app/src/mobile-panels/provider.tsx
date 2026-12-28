@@ -1,3 +1,4 @@
+import { useSystemReducedMotion } from "@/hooks/use-system-reduced-motion";
 import {
   shellOverlayToMobilePanelTarget,
   useEffectiveOverlay,
@@ -26,12 +27,7 @@ import {
 } from "./settled-panel";
 import { AppState, Keyboard } from "react-native";
 import type { GestureType } from "react-native-gesture-handler";
-import {
-  useAnimatedReaction,
-  useReducedMotion,
-  useSharedValue,
-  type SharedValue,
-} from "react-native-reanimated";
+import { useAnimatedReaction, useSharedValue, type SharedValue } from "react-native-reanimated";
 import { WorkspaceSwitchProvider } from "./switch-cover";
 import { runOnUISync, scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { isWeb } from "@/constants/platform";
@@ -119,7 +115,7 @@ export function MobilePanelsProvider({ children }: { children: ReactNode }) {
   const motionState = useSharedValue(initialMotionState);
   const openGesturesBlocked = useSharedValue(false);
   // Native `Animated` ignores the system setting, so the slide is planned without motion here.
-  const reducedMotion = useReducedMotion();
+  const reducedMotion = useSystemReducedMotion();
   const openGestureBlockersRef = useRef(new Set<symbol>());
   const leftOpenGestureRef = useRef<GestureType | undefined>(undefined);
   const leftCloseGestureRef = useRef<GestureType | undefined>(undefined);

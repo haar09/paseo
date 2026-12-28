@@ -289,6 +289,7 @@ export const zhCN: TranslationResources = {
       retry: "重试",
     },
     attachments: {
+      addMedia: "添加照片或视频",
       addImage: "添加图片",
       pasteImage: "粘贴图片",
       addFile: "上传文件",
@@ -470,8 +471,7 @@ export const zhCN: TranslationResources = {
       closeImage: "关闭图片",
       sharePhoto: "保存或分享图片",
       sharePhotoFailed: "无法保存或分享图片",
-      loadVideo: "加载视频 · {{size}} MB",
-      videoUpdate: "请更新主机以播放此视频",
+      loadVideo: "播放视频",
       videoRetry: "视频不可用 · 重试",
       imageLoadFailed: "无法加载图片",
       imageUnavailable: "图片不可用",
@@ -1989,6 +1989,8 @@ export const zhCN: TranslationResources = {
     failed: "无法加载更早历史",
   },
   imageAttachmentPicker: {
+    mediaPermissionMessage: "请允许访问照片图库，以便添加照片和视频。",
+    failedToSelectMedia: "无法选择照片或视频。",
     permissionTitle: "需要权限",
     permissionMessage: "请允许访问照片图库以附加图片。",
     errorTitle: "错误",

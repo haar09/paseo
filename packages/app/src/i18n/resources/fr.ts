@@ -291,6 +291,7 @@ export const fr: TranslationResources = {
       retry: "Réessayer",
     },
     attachments: {
+      addMedia: "Ajouter une photo ou une vidéo",
       addImage: "Ajouter une image",
       pasteImage: "Coller une image",
       addFile: "Importer un fichier",
@@ -475,8 +476,7 @@ export const fr: TranslationResources = {
       closeImage: "Fermer l’image",
       sharePhoto: "Enregistrer ou partager l’image",
       sharePhotoFailed: "Impossible d’enregistrer ou de partager l’image",
-      loadVideo: "Charger la vidéo · {{size}} Mo",
-      videoUpdate: "Mettez à jour l’hôte pour lire la vidéo",
+      loadVideo: "Lire la vidéo",
       videoRetry: "Vidéo indisponible · Réessayer",
       imageLoadFailed: "Impossible de charger l’image",
       imageUnavailable: "Image indisponible",
@@ -2037,6 +2037,9 @@ export const fr: TranslationResources = {
     failed: "Impossible de charger l’historique plus ancien",
   },
   imageAttachmentPicker: {
+    mediaPermissionMessage:
+      "Autorisez l’accès à votre photothèque pour joindre des photos et des vidéos.",
+    failedToSelectMedia: "Impossible de sélectionner des photos ou des vidéos.",
     permissionTitle: "Autorisation requise",
     permissionMessage: "Autorisez l’accès à votre photothèque pour joindre des images.",
     errorTitle: "Erreur",

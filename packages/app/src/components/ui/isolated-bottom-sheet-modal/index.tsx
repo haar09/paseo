@@ -10,12 +10,14 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { useDismissibleOverlay } from "@/components/ui/overlay-dismissal";
 import { useRetainedPanelActive } from "@/components/retained-panel";
+import { isIOS } from "@/constants/platform";
 import type { ElementRef, ReactNode } from "react";
 import { systemBackPress } from "./back-press";
 import {
@@ -310,6 +312,8 @@ export function useOverlayDismissal({
 
   return { sheetMounted: mounted, handleSheetDismissed };
 }
+// Publish the latest iOS visibility at commit so a native dismissal sees a requested reopen.
+const useSheetVisibilityEffect = isIOS ? useLayoutEffect : useEffect;
 
 export function useIsolatedBottomSheetVisibility({
   visible,
@@ -339,6 +343,7 @@ export function useIsolatedBottomSheetVisibility({
       createBottomSheetVisibilityTracker({
         onClose: () => onCloseRef.current(),
         backPress: systemBackPress,
+        reopenAfterProgrammaticDismiss: isIOS,
         onBack: () => onBackRef.current?.() ?? false,
       }),
     [],
@@ -359,11 +364,12 @@ export function useIsolatedBottomSheetVisibility({
   const onDismissedRef = useRef(onDismissed);
   onDismissedRef.current = onDismissed;
   const handleSheetDismiss = useCallback(() => {
-    tracker.handleSheetDismiss();
+    if (!tracker.handleSheetDismiss()) return false;
     onDismissedRef.current?.();
+    return true;
   }, [tracker]);
 
-  useEffect(() => {
+  useSheetVisibilityEffect(() => {
     tracker.syncDesired({ visible, isEnabled, handlesBack });
   }, [handlesBack, isEnabled, tracker, visible]);
   useDismissibleOverlay(visible && isEnabled !== false && handlesBack, onClose);

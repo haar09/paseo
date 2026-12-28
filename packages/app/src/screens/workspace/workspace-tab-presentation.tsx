@@ -16,6 +16,8 @@ import { hasUnsavedDraft, useDraftStore } from "@/stores/draft-store";
 import { usePanelInstanceAttributes } from "@/panels/panel-instance-attributes";
 import type { WorkspaceRef } from "@/workspace/ref";
 
+import { PressFeedback } from "@/components/ui/press-feedback";
+
 export interface WorkspaceTabPresentation {
   key: string;
   kind: WorkspaceTabDescriptor["kind"];
@@ -204,12 +206,14 @@ export function WorkspaceTabOptionRow({
           return (
             <>
               <View style={styles.optionLeadingSlot}>
-                <WorkspaceTabIcon
-                  presentation={presentation}
-                  size={isIOS ? 20 : 14}
-                  active={selected || active}
-                  backdrop={optionActive ? "surfaceSelected" : "surface0"}
-                />
+                <PressFeedback pressed={state.pressed}>
+                  <WorkspaceTabIcon
+                    presentation={presentation}
+                    size={isIOS ? 20 : 14}
+                    active={selected || active}
+                    backdrop={optionActive ? "surfaceSelected" : "surface0"}
+                  />
+                </PressFeedback>
               </View>
               <View style={styles.optionContent}>
                 <Text numberOfLines={1} style={styles.optionLabel}>

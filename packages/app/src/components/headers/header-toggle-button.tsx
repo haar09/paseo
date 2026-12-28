@@ -1,9 +1,11 @@
+import { PressFeedback } from "@/components/ui/press-feedback";
 import { type ReactElement, type ReactNode } from "react";
 import { Text, View, type PressableProps, type StyleProp, type ViewStyle } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Shortcut } from "@/components/ui/shortcut";
 import type { ShortcutKey } from "@/utils/format-shortcut";
+import { isIOS } from "@/constants/platform";
 import {
   iconButtonChromeFrameStyle,
   useIconButtonChromeHitSlop,
@@ -44,6 +46,14 @@ export function HeaderToggleButton({
   const expandedState = (props.accessibilityState as { expanded?: boolean } | undefined)?.expanded;
   const ariaExpandedProps = webExpandedProps(expandedState);
 
+  const icon = (state: { pressed: boolean; hovered?: boolean }) => {
+    const content =
+      typeof children === "function"
+        ? children({ hovered: Boolean(state.hovered), pressed: state.pressed })
+        : children;
+    return isIOS ? <PressFeedback pressed={state.pressed}>{content}</PressFeedback> : content;
+  };
+
   const combinedStyle = useIconButtonChromeStyle({
     size: "large",
     disabled: Boolean(disabled),
@@ -62,10 +72,7 @@ export function HeaderToggleButton({
         onPress={onPress}
         style={combinedStyle}
       >
-        {typeof children === "function"
-          ? (state: { pressed: boolean; hovered?: boolean }) =>
-              children({ hovered: Boolean(state.hovered), pressed: state.pressed })
-          : children}
+        {isIOS || typeof children === "function" ? icon : children}
       </TooltipTrigger>
       <TooltipContent testID={tooltipTestID} side={tooltipSide} align="center" offset={8}>
         <View style={styles.tooltipRow}>

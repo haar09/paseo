@@ -4736,14 +4736,6 @@ test("readFile resolves from binary file frames when the daemon supports them", 
   expect(new TextDecoder().decode(result.bytes)).toBe("hello");
 });
 
-test("chat video never sends an ordinary file read to a host without range support", async () => {
-  const { mock, client } = await connectTestClient("clsk_chat_video_gate");
-  await expect(client.readChatVideo("/tmp", "clip.mp4")).rejects.toMatchObject({
-    code: "unsupported_capability",
-  });
-  expect(mock.sent).toHaveLength(0);
-});
-
 test("readFileConditional sends ifRevision and handles notModified without binary bytes", async () => {
   const { mock, client } = await connectTestClient("clsk_file_cond_hit");
 

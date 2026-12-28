@@ -1,5 +1,12 @@
-import { Button, Host, Menu } from "@expo/ui/swift-ui";
-import { accessibilityLabel, frame, labelStyle } from "@expo/ui/swift-ui/modifiers";
+import { Button, Host, Label, Menu } from "@expo/ui/swift-ui";
+import {
+  accessibilityLabel,
+  contentShape,
+  frame,
+  labelStyle,
+  shapes,
+} from "@expo/ui/swift-ui/modifiers";
+import { useMemo } from "react";
 import { View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
@@ -9,6 +16,7 @@ import type { RowActionsProps } from "./row-actions";
 
 const ThemedHost = withUnistyles(Host);
 const size = { width: TOUCH_TARGET, height: TOUCH_TARGET };
+const labelModifiers = [labelStyle("iconOnly"), frame(size), contentShape(shapes.rectangle())];
 const hostTheme = (theme: Theme) => ({
   colorScheme: theme.colorScheme,
   seedColor: theme.colors.foregroundMuted,
@@ -24,19 +32,15 @@ export function RowActions({
 }: RowActionsProps) {
   const { t } = useTranslation();
   const title = t("sidebar.actions.moreActions");
+  const menuLabel = useMemo(
+    () => <Label title={title} systemImage="ellipsis" modifiers={labelModifiers} />,
+    [title],
+  );
   return (
     <View style={styles.row}>
       <View style={styles.task}>{children}</View>
       <ThemedHost uniProps={hostTheme} ignoreSafeArea="all" style={size}>
-        <Menu
-          label={title}
-          systemImage="ellipsis"
-          modifiers={[
-            labelStyle("iconOnly"),
-            frame(size),
-            accessibilityLabel(`${displayLabel}, ${title}`),
-          ]}
-        >
+        <Menu label={menuLabel} modifiers={[accessibilityLabel(`${displayLabel}, ${title}`)]}>
           {onDetachPress ? (
             <Button
               testID={`subagents-track-detach-${rowId}`}

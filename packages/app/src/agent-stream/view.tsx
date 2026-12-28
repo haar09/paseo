@@ -26,6 +26,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
+import { isIOS } from "@/constants/platform";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { useMutation } from "@tanstack/react-query";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
@@ -421,9 +422,14 @@ function useTurnCollapseControl(input: {
 
 // Keep entry/exit animations off on Android due to RN dispatchDraw crashes
 // tracked in react-native-reanimated#8422.
-const shouldDisableEntryExitAnimations = Platform.OS === "android";
+// On iOS the button can cross its visibility threshold repeatedly during a single scroll.
+const shouldDisableEntryExitAnimations = isIOS || Platform.OS === "android";
 const scrollIndicatorFadeIn = shouldDisableEntryExitAnimations ? undefined : FadeIn.duration(200);
 const scrollIndicatorFadeOut = shouldDisableEntryExitAnimations ? undefined : FadeOut.duration(200);
+
+function scrollToBottomButtonStyle({ pressed }: PressableStateCallbackType) {
+  return [stylesheet.scrollToBottomButton, pressed && stylesheet.scrollToBottomButtonPressed];
+}
 
 function ScrollToBottomButton({
   nearBottom,
@@ -447,7 +453,7 @@ function ScrollToBottomButton({
     <View style={containerStyle} dataSet={CHAT_COLUMN_RAIL_DATASET} pointerEvents="box-none">
       <Animated.View entering={scrollIndicatorFadeIn} exiting={scrollIndicatorFadeOut}>
         <Pressable
-          style={stylesheet.scrollToBottomButton}
+          style={isIOS ? scrollToBottomButtonStyle : stylesheet.scrollToBottomButton}
           onPress={onPress}
           accessibilityRole="button"
           accessibilityLabel={t("agentStream.scrollToBottom")}
@@ -2063,6 +2069,7 @@ const stylesheet = StyleSheet.create((theme) => ({
     justifyContent: "center",
     ...theme.shadow.sm,
   },
+  scrollToBottomButtonPressed: { opacity: 0.7 },
   scrollToBottomIcon: {
     color: theme.colors.foreground,
   },

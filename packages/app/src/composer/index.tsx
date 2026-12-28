@@ -1548,7 +1548,7 @@ function ComposerContentImpl({
     [pluginClientSlashCommands, runClientSlashCommand, runPluginClientSlashCommand],
   );
 
-  const { pickImages } = useImageAttachmentPicker();
+  const { pickMedia } = useImageAttachmentPicker();
   const { pickFiles } = useFilePicker();
   const agentIdRef = useRef(agentId);
   const sendAgentMessageRef = useRef<
@@ -1851,15 +1851,6 @@ function ComposerContentImpl({
     ],
   );
 
-  const handlePickImage = useCallback(async () => {
-    const newImages = await pickAndPersistImages({
-      pickImages,
-      persister: composerImageAttachmentPersister,
-    });
-    if (newImages.length === 0) return;
-    addImages(newImages);
-  }, [addImages, pickImages]);
-
   const handlePasteImage = useCallback(async () => {
     try {
       const newImages = await pickAndPersistImages({
@@ -1949,6 +1940,22 @@ function ComposerContentImpl({
     },
     [addFiles, client, t, targetKey],
   );
+
+  const handlePickMedia = useCallback(async () => {
+    const selection = await pickMedia();
+    if (!selection) return;
+    try {
+      const images = await pickAndPersistImages({
+        pickImages: async () => selection.images,
+        persister: composerImageAttachmentPersister,
+      });
+      if (images.length > 0) addImages(images);
+    } catch (error) {
+      console.error("[Composer] Failed to save picked images:", error);
+      toastErrorRef.current(t("imageAttachmentPicker.failedToSelect"));
+    }
+    await uploadSelectedFiles(selection.videos);
+  }, [addImages, pickMedia, t, uploadSelectedFiles]);
 
   const handlePasteFiles = useCallback(
     (files: File[]) => {
@@ -2235,10 +2242,10 @@ function ComposerContentImpl({
     const items: AttachmentMenuItem[] = [
       {
         id: "image",
-        label: t("composer.attachments.addImage"),
+        label: isIOS ? t("composer.attachments.addMedia") : t("composer.attachments.addImage"),
         icon: <ThemedImageIcon size={ICON_SIZE.md} uniProps={iconForegroundMutedMapping} />,
         onSelect: () => {
-          void handlePickImage();
+          void handlePickMedia();
         },
       },
     ];
@@ -2279,7 +2286,7 @@ function ComposerContentImpl({
     serverId,
     t,
     queryClient,
-    handlePickImage,
+    handlePickMedia,
     handlePasteImage,
     handlePickFile,
     pluginAttachments.menuItems,

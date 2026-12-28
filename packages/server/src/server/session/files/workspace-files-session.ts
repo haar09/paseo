@@ -286,20 +286,6 @@ export class WorkspaceFilesSession {
     });
   }
 
-  private shouldStreamFile(request: FileExplorerRequest): boolean {
-    const binary =
-      request.mode === "file" && request.acceptBinary === true && this.host.hasBinaryChannel();
-    if (
-      request.chatVideoRange &&
-      (!binary ||
-        request.ifRevision !== undefined ||
-        (request.maxBytes !== undefined && request.maxBytes < request.chatVideoRange.length))
-    ) {
-      throw new Error("Invalid binary video range request");
-    }
-    return binary;
-  }
-
   async handleFileExplorerRequest(request: FileExplorerRequest, source?: object): Promise<void> {
     const { cwd: workspaceCwd, path: requestedPath = ".", mode, requestId } = request;
     const cwd = workspaceCwd.trim();
@@ -324,8 +310,6 @@ export class WorkspaceFilesSession {
 
     try {
       this.assertOutsideDaemonState(cwd, requestedPath);
-      const { chatVideoRange } = request;
-      const useBinary = this.shouldStreamFile(request);
       if (mode === "list") {
         const listed = await listDirectoryEntries({
           root: cwd,
@@ -388,50 +372,46 @@ export class WorkspaceFilesSession {
             return;
           }
         }
-      } else if (request.maxBytes && !chatVideoRange) {
+      } else if (request.maxBytes) {
         const file = await getDownloadableFileInfo({ root: cwd, relativePath: requestedPath });
         if (file.size > request.maxBytes) {
           throw new Error("File is too large to display");
         }
       }
-      if (useBinary) {
-        await streamExplorerFile(
-          { root: cwd, relativePath: requestedPath, chatVideoRange },
-          async (file) => {
+      if (request.acceptBinary && this.host.hasBinaryChannel()) {
+        await streamExplorerFile({ root: cwd, relativePath: requestedPath }, async (file) => {
+          await this.host.emitBinary(
+            encodeFileTransferFrame({
+              opcode: FileTransferOpcode.FileBegin,
+              requestId,
+              metadata: {
+                mime: file.mimeType,
+                size: file.size,
+                encoding: file.encoding,
+                modifiedAt: file.modifiedAt,
+                revision: file.revision,
+              },
+            }),
+            source,
+          );
+          for await (const chunk of file.chunks) {
             await this.host.emitBinary(
               encodeFileTransferFrame({
-                opcode: FileTransferOpcode.FileBegin,
+                opcode: FileTransferOpcode.FileChunk,
                 requestId,
-                metadata: {
-                  mime: file.mimeType,
-                  size: file.size,
-                  encoding: file.encoding,
-                  modifiedAt: file.modifiedAt,
-                  revision: file.revision,
-                  ...(file.videoRange ? { videoRange: file.videoRange } : {}),
-                },
+                payload: chunk,
               }),
               source,
             );
-            for await (const chunk of file.chunks) {
-              await this.host.emitBinary(
-                encodeFileTransferFrame({
-                  opcode: FileTransferOpcode.FileChunk,
-                  requestId,
-                  payload: chunk,
-                }),
-                source,
-              );
-            }
-            await this.host.emitBinary(
-              encodeFileTransferFrame({
-                opcode: FileTransferOpcode.FileEnd,
-                requestId,
-              }),
-              source,
-            );
-          },
-        );
+          }
+          await this.host.emitBinary(
+            encodeFileTransferFrame({
+              opcode: FileTransferOpcode.FileEnd,
+              requestId,
+            }),
+            source,
+          );
+        });
       } else {
         const file = await readExplorerFile({
           root: cwd,

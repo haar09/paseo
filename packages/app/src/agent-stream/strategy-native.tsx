@@ -26,6 +26,8 @@ import {
   useSyncLayout,
 } from "@legendapp/list/react-native";
 import { useRetainedPanelActive } from "@/components/retained-panel";
+import { useSystemReducedMotion } from "@/hooks/use-system-reduced-motion";
+import { isIOS } from "@/constants/platform";
 import { useNativeSplashHold } from "@/native-splash";
 import type { StreamItem } from "@/types/stream";
 import { useStableEvent } from "@/hooks/use-stable-event";
@@ -228,6 +230,7 @@ function NativeStreamViewport(
     afterPaint,
   } = props;
   const isActive = useRetainedPanelActive();
+  const reduceMotion = useSystemReducedMotion();
   const centerLayout = useCenterRegionLayout();
   const estimatedListSize = useMemo(
     () => computeEstimatedNativeListSize(centerLayout),
@@ -410,6 +413,7 @@ function NativeStreamViewport(
         animated:
           animated &&
           shouldAnimateNativeScrollToBottom({
+            reduceMotion: isIOS && reduceMotion,
             distanceFromEnd: distanceFromEnd(metrics),
             viewportHeight: metrics.viewportHeight,
             drawDistance: drawDistanceRef.current,
@@ -419,7 +423,7 @@ function NativeStreamViewport(
       streamViewportMetricsRef.current = { ...metrics, offsetY: endOffsetY };
       onNearBottomChange(true);
     },
-    [onNearBottomChange],
+    [onNearBottomChange, reduceMotion],
   );
 
   const bottomAnchorController = useBottomAnchorController({

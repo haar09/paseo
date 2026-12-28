@@ -1,3 +1,4 @@
+import { readReplyVideo } from "./reply-video-file";
 import { replyMedia } from "./reply-media";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -322,5 +323,47 @@ describe("media in iPhone replies", () => {
       "[x](tel:+123.mp4)",
     ])
       expect(replyMedia(body)).toEqual([]);
+  });
+});
+
+describe("host videos in iOS replies", () => {
+  it("uses a single bounded file read even when the host only knows generic binary MIME", async () => {
+    const bytes = Uint8Array.from([0, 0, 0, 16, 102, 116, 121, 112, 113, 116, 32, 32, 0, 0, 0, 0]);
+    const requests: unknown[] = [];
+    const result = await readReplyVideo(
+      "file:///tmp/one%20two.MOV",
+      "/workspace",
+      async (...args) => {
+        requests.push(args);
+        return { status: "modified", bytes, mime: "application/octet-stream" };
+      },
+    );
+    expect(requests).toEqual([
+      ["/", "/tmp/one two.MOV", { maxBytes: 64 * 1024 * 1024, timeout: 120000 }],
+    ]);
+    expect(result).toEqual({ kind: "loaded", bytes, extension: "mov" });
+  });
+  it("never fetches a non-video path or plays disguised text", async () => {
+    let calls = 0;
+    async function read() {
+      calls++;
+      return { status: "modified" as const, bytes: new TextEncoder().encode("not a video") };
+    }
+    await expect(readReplyVideo("a.txt", "/work", read)).resolves.toEqual({ kind: "failed" });
+    expect(calls).toBe(0);
+    await expect(readReplyVideo("a.mp4", "/work", read)).resolves.toEqual({ kind: "failed" });
+    expect(calls).toBe(1);
+  });
+  it("distinguishes the host size limit from transient errors", async () => {
+    await expect(
+      readReplyVideo("a.webm", "/work", async () => {
+        throw new Error("File is too large to display");
+      }),
+    ).resolves.toEqual({ kind: "tooLarge" });
+    await expect(
+      readReplyVideo("a.mp4", "/work", async () => {
+        throw new Error("Connection closed");
+      }),
+    ).rejects.toThrow("Connection closed");
   });
 });

@@ -48,34 +48,6 @@ async function createCrowdedDir(entryCount: number): Promise<string> {
 }
 
 describe("file explorer service", () => {
-  it("checks chat video limits on the daemon before streaming any bytes", async () => {
-    const root = await createTestTempDir("paseo-chat-video-");
-    const file = path.join(root, "preview.webm");
-    await writeFile(file, Buffer.from("1a45dfa39f4282847765626d", "hex"));
-    const consume = vi.fn(async () => {});
-    const target = { root, relativePath: "preview.webm" };
-    await expect(
-      streamExplorerFile(
-        {
-          ...target,
-          chatVideoRange: { offset: 0, length: 2 * 1024 * 1024 + 1 },
-        },
-        consume,
-      ),
-    ).rejects.toThrow(/Invalid video range/);
-    await truncate(file, 256 * 1024 * 1024 + 1);
-    await expect(
-      streamExplorerFile(
-        {
-          ...target,
-          chatVideoRange: { offset: 0, length: 128 },
-        },
-        consume,
-      ),
-    ).rejects.toThrow(/256 MiB/);
-    expect(consume).not.toHaveBeenCalled();
-  });
-
   it("looks up at most 16 entries of a directory at once", async () => {
     const root = await createCrowdedDir(50);
     let running = 0;
@@ -217,12 +189,11 @@ describe("file explorer service", () => {
       await writeFile(path.join(root, "pixel.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
       await writeFile(path.join(root, "report.pdf"), "%PDF-1.4\n", "utf8");
       await writeFile(path.join(root, "blob.dat"), Buffer.from([0x00, 0x01, 0x02]));
-      await writeFile(path.join(root, "clip.MOV"), Buffer.alloc(8));
       // A multi-byte character split by the sample boundary is still text.
       await writeFile(path.join(root, "wide.txt"), `${"a".repeat(8191)}é tail`, "utf8");
 
       const kinds = await Promise.all(
-        ["notes.md", "pixel.png", "report.pdf", "blob.dat", "clip.MOV", "wide.txt"].map(
+        ["notes.md", "pixel.png", "report.pdf", "blob.dat", "wide.txt"].map(
           async (relativePath) => {
             const version = await getExplorerFileVersion({ root, relativePath });
             return version.status === "ready" ? [version.kind, version.mimeType] : version.status;
@@ -235,7 +206,6 @@ describe("file explorer service", () => {
         ["image", "image/png"],
         ["binary", "application/pdf"],
         ["binary", "application/octet-stream"],
-        ["binary", "video/quicktime"],
         ["text", "text/plain"],
       ]);
     } finally {

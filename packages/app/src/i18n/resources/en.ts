@@ -287,6 +287,7 @@ export const en = {
       retry: "Retry",
     },
     attachments: {
+      addMedia: "Add photo or video",
       addImage: "Add image",
       pasteImage: "Paste image",
       addFile: "Upload file",
@@ -469,8 +470,7 @@ export const en = {
       closeImage: "Close image",
       sharePhoto: "Save or share image",
       sharePhotoFailed: "Couldn’t save or share the image",
-      loadVideo: "Load video · {{size}} MB",
-      videoUpdate: "Update the host to play this video",
+      loadVideo: "Play video",
       videoRetry: "Video unavailable · Retry",
       imageLoadFailed: "Couldn't load image",
       imageUnavailable: "Image unavailable",
@@ -2003,6 +2003,8 @@ export const en = {
     failed: "Couldn't load older history",
   },
   imageAttachmentPicker: {
+    mediaPermissionMessage: "Allow access to your photo library to attach photos and videos.",
+    failedToSelectMedia: "Couldn’t select photos or videos.",
     permissionTitle: "Permission required",
     permissionMessage: "Please allow access to your photo library to attach images.",
     errorTitle: "Error",

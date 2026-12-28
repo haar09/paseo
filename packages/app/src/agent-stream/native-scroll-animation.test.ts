@@ -22,6 +22,17 @@ describe("native scroll-to-bottom animation", () => {
     ).toBe(true);
   });
 
+  it("jumps immediately when reduced motion is enabled", () => {
+    expect(
+      shouldAnimateNativeScrollToBottom({
+        reduceMotion: true,
+        distanceFromEnd: 300,
+        viewportHeight: 600,
+        drawDistance: 2000,
+      }),
+    ).toBe(false);
+  });
+
   it("bounds travel by the rows mounted below the viewport", () => {
     expect(
       shouldAnimateNativeScrollToBottom({

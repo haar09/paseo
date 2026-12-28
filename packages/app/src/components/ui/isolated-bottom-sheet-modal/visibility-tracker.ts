@@ -34,7 +34,8 @@ export interface BottomSheetVisibilityTracker {
   attachController(controller: BottomSheetController | null): void;
   syncDesired(input: BottomSheetVisibilityInput): void;
   handleSheetIndexChange(index: number): void;
-  handleSheetDismiss(): void;
+  /** False when this dismissal is superseded by a reopen. */
+  handleSheetDismiss(): boolean;
 }
 
 type BottomSheetPhase = "closed" | "presenting" | "presented" | "dismissing";
@@ -42,6 +43,7 @@ type BottomSheetPhase = "closed" | "presenting" | "presented" | "dismissing";
 export function createBottomSheetVisibilityTracker(opts: {
   onClose: () => void;
   backPress?: BackPressSource;
+  reopenAfterProgrammaticDismiss?: boolean;
   /**
    * Offered the Back press before the sheet takes it as a close. Returns true when it handled
    * the press itself, such as stepping back a page inside the sheet.
@@ -54,6 +56,7 @@ export function createBottomSheetVisibilityTracker(opts: {
   let handlesBack = true;
   let phase: BottomSheetPhase = "closed";
   let hasNotifiedClose = false;
+  let dismissingForHide = false;
   let releaseBackPress: (() => void) | null = null;
 
   function setPhase(next: BottomSheetPhase): void {
@@ -87,6 +90,7 @@ export function createBottomSheetVisibilityTracker(opts: {
 
   function dismiss(): void {
     if (!controller || phase === "closed" || phase === "dismissing") return;
+    dismissingForHide = !visible;
     setPhase("dismissing");
     controller.dismiss();
   }
@@ -118,6 +122,7 @@ export function createBottomSheetVisibilityTracker(opts: {
         return;
       }
       if (phase === "dismissing") {
+        if (opts.reopenAfterProgrammaticDismiss && dismissingForHide) return;
         setPhase("closed");
         hasNotifiedClose = false;
         return;
@@ -144,14 +149,23 @@ export function createBottomSheetVisibilityTracker(opts: {
     handleSheetDismiss() {
       // Portal cleanup reports dismissal after the sheet leaves the tree. It is
       // presentation teardown, so the owner keeps its desired state.
-      if (!controller) return;
+      if (!controller) return true;
+      const reopen =
+        opts.reopenAfterProgrammaticDismiss && dismissingForHide && visible && isEnabled !== false;
+      dismissingForHide = false;
+      if (reopen) {
+        setPhase("closed");
+        present();
+        return false;
+      }
       if (visible) {
         setPhase("dismissing");
         notifyClose();
-        return;
+        return true;
       }
       setPhase("closed");
       hasNotifiedClose = false;
+      return true;
     },
   };
 }

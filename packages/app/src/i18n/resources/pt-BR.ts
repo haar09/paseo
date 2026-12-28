@@ -290,6 +290,7 @@ export const ptBR: TranslationResources = {
       retry: "Tentar novamente",
     },
     attachments: {
+      addMedia: "Adicionar foto ou vídeo",
       addImage: "Adicionar imagem",
       pasteImage: "Colar imagem",
       addFile: "Enviar arquivo",
@@ -472,8 +473,7 @@ export const ptBR: TranslationResources = {
       closeImage: "Fechar imagem",
       sharePhoto: "Salvar ou compartilhar imagem",
       sharePhotoFailed: "Não foi possível salvar ou compartilhar a imagem",
-      loadVideo: "Carregar vídeo · {{size}} MB",
-      videoUpdate: "Atualize o host para reproduzir o vídeo",
+      loadVideo: "Reproduzir vídeo",
       videoRetry: "Vídeo indisponível · Tentar de novo",
       imageLoadFailed: "Não foi possível carregar a imagem",
       imageUnavailable: "Imagem indisponível",
@@ -2002,6 +2002,8 @@ export const ptBR: TranslationResources = {
     failed: "Não foi possível carregar o histórico mais antigo",
   },
   imageAttachmentPicker: {
+    mediaPermissionMessage: "Permita o acesso à sua biblioteca para anexar fotos e vídeos.",
+    failedToSelectMedia: "Não foi possível selecionar fotos ou vídeos.",
     permissionTitle: "Permissão obrigatória",
     permissionMessage: "Permita acesso à sua biblioteca de fotos para anexar imagens.",
     errorTitle: "Erro",

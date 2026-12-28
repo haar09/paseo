@@ -293,6 +293,7 @@ export const ar: TranslationResources = {
       retry: "إعادة المحاولة",
     },
     attachments: {
+      addMedia: "إضافة صورة أو فيديو",
       addImage: "أضف صورة",
       pasteImage: "لصق صورة",
       addFile: "Upload file",
@@ -478,8 +479,7 @@ export const ar: TranslationResources = {
       closeImage: "إغلاق الصورة",
       sharePhoto: "حفظ الصورة أو مشاركتها",
       sharePhotoFailed: "تعذّر حفظ الصورة أو مشاركتها",
-      loadVideo: "تحميل الفيديو · {{size}} م.ب.",
-      videoUpdate: "حدّث المضيف لتشغيل الفيديو",
+      loadVideo: "تشغيل الفيديو",
       videoRetry: "الفيديو غير متاح · إعادة المحاولة",
       imageLoadFailed: "تعذر تحميل الصورة",
       imageUnavailable: "الصورة غير متاحة",
@@ -2039,6 +2039,8 @@ export const ar: TranslationResources = {
     failed: "تعذر تحميل السجل الأقدم",
   },
   imageAttachmentPicker: {
+    mediaPermissionMessage: "اسمح بالوصول إلى مكتبة الصور لإرفاق الصور ومقاطع الفيديو.",
+    failedToSelectMedia: "تعذّر اختيار الصور أو مقاطع الفيديو.",
     permissionTitle: "الإذن مطلوب",
     permissionMessage: "يرجى السماح بالوصول إلى مكتبة الصور الخاصة بك لإرفاق الصور.",
     errorTitle: "خطأ",

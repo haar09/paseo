@@ -8,10 +8,17 @@ import {
   pickImagesWithDesktopDialog,
   type PickedImageAttachmentInput,
 } from "@/hooks/image-attachment-picker";
-import { isWeb } from "@/constants/platform";
+import { splitLibraryAssets } from "./use-file-picker";
+import type { SelectedFile } from "@/attachments/selected-file";
+import { isIOS, isWeb } from "@/constants/platform";
 
 interface UseImageAttachmentPickerResult {
-  pickImages: () => Promise<PickedImageAttachmentInput[] | null>;
+  pickMedia: () => Promise<{ images: PickedImageAttachmentInput[]; videos: SelectedFile[] } | null>;
+}
+
+async function prepareMedia(assets: ImagePicker.ImagePickerAsset[]) {
+  const { images, videos } = isIOS ? splitLibraryAssets(assets) : { images: assets, videos: [] };
+  return { images: await normalizePickedImageAssets(images), videos };
 }
 
 export function useImageAttachmentPicker(): UseImageAttachmentPickerResult {
@@ -34,7 +41,9 @@ export function useImageAttachmentPicker(): UseImageAttachmentPickerResult {
     if (!currentPermission?.granted) {
       Alert.alert(
         t("imageAttachmentPicker.permissionTitle"),
-        t("imageAttachmentPicker.permissionMessage"),
+        isIOS
+          ? t("imageAttachmentPicker.mediaPermissionMessage")
+          : t("imageAttachmentPicker.permissionMessage"),
       );
       return false;
     }
@@ -42,7 +51,7 @@ export function useImageAttachmentPicker(): UseImageAttachmentPickerResult {
     return true;
   }, [mediaPermission, requestMediaPermission, t]);
 
-  const pickImages = useCallback(async () => {
+  const pickMedia = useCallback(async () => {
     if (isPickingRef.current) {
       return null;
     }
@@ -55,7 +64,7 @@ export function useImageAttachmentPicker(): UseImageAttachmentPickerResult {
         if (selectedImages.length === 0) {
           return null;
         }
-        return selectedImages;
+        return { images: selectedImages, videos: [] };
       }
 
       const hasPermission = await ensurePermission();
@@ -65,11 +74,11 @@ export function useImageAttachmentPicker(): UseImageAttachmentPickerResult {
 
       const pendingResult = await ImagePicker.getPendingResultAsync();
       if (pendingResult && "canceled" in pendingResult && !pendingResult.canceled) {
-        return await normalizePickedImageAssets(pendingResult.assets);
+        return await prepareMedia(pendingResult.assets);
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"] as ImagePicker.MediaType[],
+        mediaTypes: isIOS ? ["images", "videos"] : ["images"],
         allowsMultipleSelection: true,
         quality: 1,
       });
@@ -78,15 +87,20 @@ export function useImageAttachmentPicker(): UseImageAttachmentPickerResult {
         return null;
       }
 
-      return await normalizePickedImageAssets(result.assets);
+      return await prepareMedia(result.assets);
     } catch (error) {
-      console.error("[ImageAttachmentPicker] Failed to pick image:", error);
-      Alert.alert(t("imageAttachmentPicker.errorTitle"), t("imageAttachmentPicker.failedToSelect"));
+      console.error("[ImageAttachmentPicker] Failed to pick media:", error);
+      Alert.alert(
+        t("imageAttachmentPicker.errorTitle"),
+        isIOS
+          ? t("imageAttachmentPicker.failedToSelectMedia")
+          : t("imageAttachmentPicker.failedToSelect"),
+      );
       return null;
     } finally {
       isPickingRef.current = false;
     }
   }, [ensurePermission, t]);
 
-  return { pickImages };
+  return { pickMedia };
 }

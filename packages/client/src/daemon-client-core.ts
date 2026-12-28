@@ -275,15 +275,8 @@ import {
   decodeFileTransferFrame,
   encodeFileTransferFrame,
   FileTransferOpcode,
-  type FileBeginMetadata,
   type FileTransferFrame,
 } from "@getpaseo/protocol/binary-frames/file-transfer-wire";
-import {
-  assertChatVideoRange,
-  MAX_CHAT_VIDEO_BYTES,
-  MAX_CHAT_VIDEO_RANGE_BYTES,
-  type ChatVideoRange,
-} from "@getpaseo/protocol/chat-video";
 import {
   assertPluginWireValue,
   decodePluginFrame,
@@ -1096,12 +1089,6 @@ type WorkspaceCreatePayload = Extract<
 type FileExplorerPayload = FileExplorerResponse["payload"];
 export type FileExplorerDirectoryPayload = NonNullable<FileExplorerPayload["directory"]>;
 type LegacyFileExplorerFilePayload = NonNullable<FileExplorerPayload["file"]>;
-interface FileReadOptions {
-  ifRevision?: string;
-  requestId?: string;
-  maxBytes?: number;
-  timeout?: number;
-}
 export interface FileReadResult {
   bytes: Uint8Array;
   mime: string;
@@ -1110,7 +1097,6 @@ export interface FileReadResult {
   kind: LegacyFileExplorerFilePayload["kind"];
   modifiedAt: string;
   revision?: string;
-  videoRange?: FileBeginMetadata["videoRange"];
 }
 export type ConditionalFileReadResult =
   | ({ status: "modified" } & FileReadResult)
@@ -1583,7 +1569,6 @@ interface BinaryFileTransferState extends PendingBinaryFileRead, FileReadBuffer 
   >["metadata"]["encoding"];
   modifiedAt: string;
   revision?: string;
-  videoRange?: FileBeginMetadata["videoRange"];
 }
 
 type RpcWaitResult<T> = { kind: "ok"; value: T } | { kind: "error"; error: DaemonRpcError };
@@ -7256,7 +7241,10 @@ export class DaemonClientCore {
     path: string,
     mode: "list" | "file",
     requestId?: string,
-    read?: FileReadOptions & { chatVideoRange?: ChatVideoRange },
+    acceptBinary = false,
+    maxBytes?: number,
+    timeout?: number,
+    ifRevision?: string,
   ): Promise<FileExplorerPayload> {
     return this.sendCorrelatedSessionRequest({
       requestId,
@@ -7265,13 +7253,12 @@ export class DaemonClientCore {
         cwd,
         path,
         mode,
-        ...(read ? { acceptBinary: true } : {}),
-        ...(read?.maxBytes ? { maxBytes: read.maxBytes } : {}),
-        ...(read?.ifRevision ? { ifRevision: read.ifRevision } : {}),
-        ...(read?.chatVideoRange ? { chatVideoRange: read.chatVideoRange } : {}),
+        ...(acceptBinary ? { acceptBinary: true } : {}),
+        ...(maxBytes ? { maxBytes } : {}),
+        ...(ifRevision ? { ifRevision } : {}),
       },
       responseType: "file_explorer_response",
-      timeout: read?.timeout,
+      timeout,
     });
   }
 
@@ -7298,62 +7285,31 @@ export class DaemonClientCore {
   async readFileConditional(
     cwd: string,
     path: string,
-    options?: FileReadOptions,
+    options?: {
+      ifRevision?: string;
+      requestId?: string;
+      maxBytes?: number;
+      timeout?: number;
+    },
   ): Promise<ConditionalFileReadResult> {
-    return this.readExplorerBytes(cwd, path, options ?? {});
-  }
-
-  /** Read the next slice with the first slice's revision so a changed video cannot be spliced in. */
-  async readChatVideo(
-    cwd: string,
-    path: string,
-    options: Partial<ChatVideoRange> = {},
-  ): Promise<{ bytes: Uint8Array; totalSize: number; mimeType: string; revision: string }> {
-    // COMPAT(chatVideoRanges): added in v0.23.0, remove gate after 2027-06-26.
-    if (this.hostFeatures()?.chatVideoRanges !== true) {
-      throw Object.assign(new Error("Update the daemon to play videos in chat"), {
-        code: "unsupported_capability",
-      });
-    }
-    const { offset = 0, length = MAX_CHAT_VIDEO_RANGE_BYTES, revision } = options;
-    const chatVideoRange = { offset, length, revision };
-    assertChatVideoRange(chatVideoRange);
-    const result = await this.readExplorerBytes(cwd, path, { maxBytes: length, chatVideoRange });
-    if (
-      result.status !== "modified" ||
-      !result.videoRange ||
-      result.videoRange.offset !== offset ||
-      result.videoRange.totalSize > MAX_CHAT_VIDEO_BYTES ||
-      result.bytes.length === 0 ||
-      result.bytes.length !== Math.min(length, result.videoRange.totalSize - offset) ||
-      !result.revision ||
-      (revision !== undefined && result.revision !== revision) ||
-      !["video/mp4", "video/quicktime", "video/webm"].includes(result.mime)
-    ) {
-      throw new Error("Invalid video range response");
-    }
-    return {
-      bytes: result.bytes,
-      totalSize: result.videoRange.totalSize,
-      mimeType: result.mime,
-      revision: result.revision,
-    };
-  }
-
-  private async readExplorerBytes(
-    cwd: string,
-    path: string,
-    options: FileReadOptions & { chatVideoRange?: ChatVideoRange },
-  ): Promise<ConditionalFileReadResult> {
-    const resolvedRequestId = this.createRequestId(options.requestId);
-    const maxBytes = options.maxBytes || undefined;
+    const resolvedRequestId = this.createRequestId(options?.requestId);
+    const maxBytes = options?.maxBytes || undefined;
     this.pendingBinaryFileReads.set(resolvedRequestId, {
       cwd,
       path,
       maxBytes,
     });
     try {
-      const payload = await this.requestFileExplorer(cwd, path, "file", resolvedRequestId, options);
+      const payload = await this.requestFileExplorer(
+        cwd,
+        path,
+        "file",
+        resolvedRequestId,
+        true,
+        maxBytes,
+        options?.timeout,
+        options?.ifRevision,
+      );
       if (payload.error) {
         throw new Error(payload.error);
       }
@@ -10422,7 +10378,6 @@ export class DaemonClientCore {
         encoding: frame.metadata.encoding,
         modifiedAt: frame.metadata.modifiedAt,
         revision: frame.metadata.revision,
-        videoRange: frame.metadata.videoRange,
         chunks: [],
         receivedBytes: 0,
       });
@@ -10504,7 +10459,6 @@ export class DaemonClientCore {
       kind: binaryFileKind(transfer.mime, transfer.encoding),
       modifiedAt: transfer.modifiedAt,
       revision: transfer.revision,
-      ...(transfer.videoRange ? { videoRange: transfer.videoRange } : {}),
     });
     this.dispatchSessionMessage({
       type: "file_explorer_response",

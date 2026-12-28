@@ -8,128 +8,102 @@ import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
 import Play from "lucide-react-native/icons/play";
 import { useRetainedPanelActive } from "@/components/retained-panel";
-import { ProgressBar } from "@/components/ui/progress-bar";
-import { resolveAssistantImageSource } from "@/utils/assistant-image-source";
-import { resolveMarkdownPreviewImageSource } from "./image-source";
+import { formatFileSize } from "@/utils/format-file-size";
+import { readReplyVideo, REPLY_VIDEO_LIMIT } from "./reply-video-file";
 import type { ReplyBodyProps } from "./reply-body";
 
 const PlayIcon = withUnistyles(Play, (theme) => ({ color: theme.colors.foreground }));
-const AUTO_PREVIEW_BYTES = 16 * 1024 * 1024;
 let nextFile = 0;
 const fullscreen = { enable: true };
-function videoExtension(mimeType: string) {
-  if (mimeType === "video/quicktime") return "mov";
-  if (mimeType === "video/webm") return "webm";
-  return "mp4";
-}
 
 type VideoState =
-  | { kind: "pending"; percent?: number }
-  | { kind: "confirm"; size: number }
-  | { kind: "ready"; uri: string }
-  | { kind: "failed" | "unsupported" };
+  | { kind: "idle" | "pending" | "failed" | "tooLarge" }
+  | { kind: "ready"; uri: string };
 
 type Props = Pick<ReplyBodyProps, "client" | "workspaceRoot"> & {
   source: string;
   label: string;
 };
 
-export function ReplyVideo({ source, label, client, workspaceRoot }: Props) {
-  const { t } = useTranslation();
+export function ReplyVideo(props: Props) {
   const active = useRetainedPanelActive();
+  if (!active) return <View style={styles.frame} />;
+  return <VideoPreview key={JSON.stringify([props.workspaceRoot, props.source])} {...props} />;
+}
+
+function VideoPreview({ source, label, client, workspaceRoot }: Props) {
+  const { t } = useTranslation();
   const [attempt, setAttempt] = useState(0);
-  const [confirmed, setConfirmed] = useState(false);
-  const [state, setState] = useState<VideoState>({ kind: "pending" });
+  const [state, setState] = useState<VideoState>({ kind: "idle" });
+  const remote = /^https:\/\//i.test(source);
+  const retry = useCallback(() => setAttempt((value) => value + 1), []);
 
   useEffect(() => {
-    if (!active) {
-      setState({ kind: "pending" });
-      setConfirmed(false);
-      return;
-    }
+    if (remote || attempt === 0) return;
     let cancelled = false;
     let file: File | undefined;
     function cleanup() {
       if (file?.exists) file.delete();
     }
     async function prepare() {
-      setState({ kind: "pending" });
-      if (/^https:\/\//i.test(source)) {
-        setState({ kind: "ready", uri: source });
-        return;
-      }
-      const path = resolveMarkdownPreviewImageSource({ source, workspaceRoot, markdownPath: "" });
-      const target = path && resolveAssistantImageSource({ source: path, workspaceRoot });
-      if (!client || !target || target.kind !== "file_rpc") {
+      if (!client) {
         setState({ kind: "failed" });
         return;
       }
-      const first = await client.readChatVideo(target.cwd, target.path);
+      setState({ kind: "pending" });
+      const result = await readReplyVideo(
+        source,
+        workspaceRoot,
+        client.readFileConditional.bind(client),
+      );
       if (cancelled) return;
-      const { totalSize, revision, mimeType } = first;
-      if (totalSize > AUTO_PREVIEW_BYTES && !confirmed) {
-        setState({ kind: "confirm", size: Math.ceil(totalSize / (1024 * 1024)) });
+      if (result.kind !== "loaded") {
+        setState(result);
         return;
       }
-      const ext = videoExtension(mimeType);
-      file = new File(Paths.cache, `paseo-reply-${Date.now()}-${nextFile++}.${ext}`);
+      file = new File(Paths.cache, `paseo-reply-${Date.now()}-${nextFile++}.${result.extension}`);
       file.create();
-      const handle = file.open();
-      try {
-        handle.writeBytes(first.bytes);
-        let offset = first.bytes.length;
-        while (offset < totalSize) {
-          setState({ kind: "pending", percent: (offset / totalSize) * 100 });
-          const chunk = await client.readChatVideo(target.cwd, target.path, { offset, revision });
-          if (cancelled) return;
-          handle.writeBytes(chunk.bytes);
-          offset += chunk.bytes.length;
-        }
-      } finally {
-        handle.close();
-      }
+      file.write(result.bytes);
       setState({ kind: "ready", uri: file.uri });
     }
-    void prepare().catch((error: unknown) => {
+    void prepare().catch(() => {
       if (cancelled) return;
       cleanup();
-      const unsupported =
-        error instanceof Error && "code" in error && error.code === "unsupported_capability";
-      setState({ kind: unsupported ? "unsupported" : "failed" });
+      setState({ kind: "failed" });
     });
     return () => {
       cancelled = true;
       cleanup();
     };
-  }, [active, source, client, workspaceRoot, confirmed, attempt]);
+  }, [remote, source, client, workspaceRoot, attempt]);
 
-  const retry = useCallback(() => setAttempt((value) => value + 1), []);
-  const confirm = useCallback(() => setConfirmed(true), []);
-  if (!active) return <View style={styles.frame} />;
+  if (remote) {
+    return (
+      <InlinePlayer key={attempt} uri={source} label={label} start={attempt > 0} retry={retry} />
+    );
+  }
   if (state.kind === "ready") {
-    return <InlinePlayer uri={state.uri} label={label} start={confirmed} retry={retry} />;
+    return <InlinePlayer uri={state.uri} label={label} start retry={retry} />;
   }
   if (state.kind === "pending") {
     return (
       <View style={styles.frame}>
-        {state.percent === undefined ? (
-          <ActivityIndicator />
-        ) : (
-          <ProgressBar percent={state.percent} style={styles.progress} />
-        )}
+        <ActivityIndicator />
       </View>
     );
   }
-  let action = t("message.attachments.videoRetry");
-  if (state.kind === "confirm") action = t("message.attachments.loadVideo", { size: state.size });
-  if (state.kind === "unsupported") action = t("message.attachments.videoUpdate");
+  let action = t("message.attachments.loadVideo");
+  if (state.kind === "failed") action = t("message.attachments.videoRetry");
+  if (state.kind === "tooLarge")
+    action = t("panels.file.binary.limit", { size: formatFileSize(REPLY_VIDEO_LIMIT) });
   return (
     <PressHighlight
+      testID="reply-video-play"
       highlightStyle={styles.pressed}
       accessibilityRole="button"
-      disabled={state.kind === "unsupported"}
+      disabled={state.kind === "tooLarge"}
       style={styles.frame}
-      onPress={state.kind === "confirm" ? confirm : retry}
+      onPress={retry}
     >
       <PlayIcon size={24} />
       <Text numberOfLines={1} style={styles.title}>
@@ -231,7 +205,6 @@ const styles = StyleSheet.create((theme) => ({
   },
   player: { backgroundColor: "#000000", maxHeight: 448 },
   content: { width: "100%", height: "100%" },
-  progress: { width: "55%" },
   title: { color: theme.colors.foreground, fontSize: theme.fontSize.base, maxWidth: "90%" },
   action: { color: theme.colors.foregroundMuted, fontSize: theme.fontSize.sm, textAlign: "center" },
 }));

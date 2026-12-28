@@ -292,6 +292,7 @@ export const ru: TranslationResources = {
       retry: "Повторить",
     },
     attachments: {
+      addMedia: "Добавить фото или видео",
       addImage: "Добавить изображение",
       pasteImage: "Вставить изображение",
       addFile: "Загрузить файл",
@@ -478,8 +479,7 @@ export const ru: TranslationResources = {
       closeImage: "Закрыть изображение",
       sharePhoto: "Сохранить изображение или поделиться им",
       sharePhotoFailed: "Не удалось сохранить изображение или поделиться им",
-      loadVideo: "Загрузить видео · {{size}} МБ",
-      videoUpdate: "Обновите хост для воспроизведения видео",
+      loadVideo: "Воспроизвести видео",
       videoRetry: "Видео недоступно · Повторить",
       imageLoadFailed: "Не удалось загрузить изображение",
       imageUnavailable: "Изображение недоступно",
@@ -2031,6 +2031,8 @@ export const ru: TranslationResources = {
     failed: "Не удалось загрузить старую историю.",
   },
   imageAttachmentPicker: {
+    mediaPermissionMessage: "Разрешите доступ к медиатеке, чтобы прикреплять фото и видео.",
+    failedToSelectMedia: "Не удалось выбрать фото или видео.",
     permissionTitle: "Требуется разрешение",
     permissionMessage: "Разрешите доступ к медиатеке, чтобы прикреплять изображения.",
     errorTitle: "Ошибка",

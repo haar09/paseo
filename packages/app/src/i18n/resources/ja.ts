@@ -290,6 +290,7 @@ export const ja: TranslationResources = {
       retry: "再試行",
     },
     attachments: {
+      addMedia: "写真またはビデオを追加",
       addImage: "画像を追加",
       pasteImage: "画像を貼り付け",
       addFile: "ファイルをアップロード",
@@ -473,8 +474,7 @@ export const ja: TranslationResources = {
       closeImage: "画像を閉じる",
       sharePhoto: "画像を保存または共有",
       sharePhotoFailed: "画像を保存または共有できませんでした",
-      loadVideo: "動画を読み込む · {{size}} MB",
-      videoUpdate: "動画の再生にはホストの更新が必要です",
+      loadVideo: "動画を再生",
       videoRetry: "動画を再生できません · 再試行",
       imageLoadFailed: "画像を読み込めませんでした",
       imageUnavailable: "画像が利用できません",
@@ -2003,6 +2003,9 @@ export const ja: TranslationResources = {
     failed: "古い履歴を読み込めませんでした",
   },
   imageAttachmentPicker: {
+    mediaPermissionMessage:
+      "写真やビデオを添付するには、写真ライブラリへのアクセスを許可してください。",
+    failedToSelectMedia: "写真またはビデオを選択できませんでした。",
     permissionTitle: "権限が必要です",
     permissionMessage: "画像を添付するにはフォトライブラリへのアクセスを許可してください。",
     errorTitle: "エラー",

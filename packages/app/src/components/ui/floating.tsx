@@ -12,11 +12,12 @@ import { inlineUnistylesStyle } from "@/styles/unistyles-inline-style";
 
 export interface FloatingSurfaceProps extends Omit<ComponentProps<typeof Animated.View>, "style"> {
   frameStyle?: StyleProp<ViewStyle>;
+  motionStyle?: ComponentProps<typeof Animated.View>["style"];
   style?: StyleProp<ViewStyle>;
 }
 
 export const FloatingSurface = forwardRef<View, FloatingSurfaceProps>(function FloatingSurface(
-  { frameStyle, style, ...props },
+  { frameStyle, style, motionStyle, ...props },
   ref,
 ): ReactElement {
   const inlineFrameStyle = useMemo(() => {
@@ -27,7 +28,13 @@ export const FloatingSurface = forwardRef<View, FloatingSurfaceProps>(function F
     () => appendStyle(style, inlineFrameStyle),
     [inlineFrameStyle, style],
   );
-  return <Animated.View {...props} ref={ref} style={surfaceStyle} />;
+  return (
+    <Animated.View
+      {...props}
+      ref={ref}
+      style={motionStyle ? [surfaceStyle, motionStyle] : surfaceStyle}
+    />
+  );
 });
 
 export interface FloatingScrollViewProps {

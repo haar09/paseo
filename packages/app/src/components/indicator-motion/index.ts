@@ -1,38 +1,6 @@
-import { useSyncExternalStore } from "react";
-import { AccessibilityInfo } from "react-native";
-import { useReducedMotion as useReducedMotionAtLaunch } from "react-native-reanimated";
+import { useSystemReducedMotion } from "@/hooks/use-system-reduced-motion";
 import { useRetainedPanelActive } from "@/components/retained-panel";
 import { useAppVisible } from "@/hooks/use-app-visible";
-
-// Reanimated knows the setting synchronously but only as it was at launch; React Native reports
-// every later change but answers the first question asynchronously. Together they are right from
-// the first render onwards.
-let reducedMotionSinceLaunch: boolean | null = null;
-const reducedMotionListeners = new Set<() => void>();
-
-AccessibilityInfo.addEventListener("reduceMotionChanged", (reducedMotion) => {
-  reducedMotionSinceLaunch = reducedMotion;
-  for (const listener of reducedMotionListeners) listener();
-});
-
-function subscribeToReducedMotion(listener: () => void): () => void {
-  reducedMotionListeners.add(listener);
-  return () => reducedMotionListeners.delete(listener);
-}
-
-function getReducedMotionSinceLaunch(): boolean | null {
-  return reducedMotionSinceLaunch;
-}
-
-function useReducedMotion(): boolean {
-  const atLaunch = useReducedMotionAtLaunch();
-  const sinceLaunch = useSyncExternalStore(
-    subscribeToReducedMotion,
-    getReducedMotionSinceLaunch,
-    getReducedMotionSinceLaunch,
-  );
-  return sinceLaunch ?? atLaunch;
-}
 
 /**
  * What a running indicator does right now.
@@ -49,7 +17,7 @@ export type IndicatorMotion = "moving" | "held" | "resting";
 export function useIndicatorMotion(): IndicatorMotion {
   const panelActive = useRetainedPanelActive();
   const appVisible = useAppVisible();
-  const reducedMotion = useReducedMotion();
+  const reducedMotion = useSystemReducedMotion();
   if (reducedMotion) return "resting";
   return panelActive && appVisible ? "moving" : "held";
 }

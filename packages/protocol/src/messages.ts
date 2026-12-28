@@ -3705,7 +3705,7 @@ export const FileExplorerRequestSchema = z.object({
   acceptBinary: z.boolean().optional(),
   maxBytes: z.number().int().positive().optional(),
   ifRevision: z.string().optional(),
-  // Opt in to a bounded, revision-pinned video read over the existing file transfer channel.
+  // COMPAT(chatVideoRanges): retain the optional field for older iOS clients. The host ignores it.
   chatVideoRange: z
     .object({
       offset: z.number().int().nonnegative(),
@@ -5061,7 +5061,7 @@ export const ServerInfoStatusPayloadSchema = z
         entityMetadata: z.boolean().optional(),
         diffSubscription: z.boolean().optional(),
         binaryChunkingV1: z.boolean().optional(),
-        // COMPAT(chatVideoRanges): added in v0.23.0, remove gate after 2027-06-26.
+        // COMPAT(chatVideoRanges): older hosts may advertise this unused flag.
         chatVideoRanges: z.boolean().optional(),
         // COMPAT(frameCodecs): added in v0.20.0, keep optional while older daemons omit frame codecs.
         frameCodecs: z.array(z.string().min(1)).optional(),
