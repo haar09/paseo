@@ -85,6 +85,31 @@ describe("tool call detail-level projection", () => {
     },
   );
 
+  it.each([0, 1, 2, 3, 4])(
+    "keeps a running child separate from subsequent parent steps with %i retained rows",
+    (split) => {
+      const first = toolCall("1", { type: "read", filePath: "a" });
+      const child = toolCall(
+        "2",
+        { type: "sub_agent", description: "Review" },
+        { status: "running" },
+      );
+      const edit = toolCall("3", { type: "edit", filePath: "b" });
+      const check = toolCall("4", { type: "shell", command: "test" });
+      const calls = [first, child, edit, check];
+      const result = project({
+        level: "overview",
+        tail: calls.slice(0, split),
+        head: calls.slice(split),
+        isTurnActive: true,
+      });
+      expect([...result.tail, ...result.head].map((item) => item.id)).toEqual(["1", "2", "3"]);
+      expect(result.groupsByHostId.size).toBe(1);
+      expect(result.groupsByHostId.get("3")?.run.calls).toEqual([edit, check]);
+      expect(result.groupsByHostId.get("3")?.isLoading).toBe(false);
+    },
+  );
+
   it("passes detailed timelines through without grouping work", () => {
     const tail = [toolCall("1", { type: "shell", command: "one" })];
     const head = [toolCall("2", { type: "shell", command: "two" })];

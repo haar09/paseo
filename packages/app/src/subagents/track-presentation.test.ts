@@ -209,10 +209,10 @@ describe("buildSubagentRowPresentationData", () => {
     expect(presentation.label).toBe("Build it");
   });
 
-  it("marks the row loading and blanks the label for the placeholder title", () => {
+  it("shows a fallback for a managed child with a placeholder title", () => {
     const presentation = buildSubagentRowPresentationData(row({ id: "a", title: "new agent" }));
-    expect(presentation.titleState).toBe("loading");
-    expect(presentation.label).toBe("");
+    expect(presentation.titleState).toBe("ready");
+    expect(presentation.label).toBe("Subagent");
   });
 
   it("maps a running row to the running status bucket so callers render the synced loader", () => {
@@ -315,11 +315,12 @@ describe("buildSubagentRowPresentationData for provider rows", () => {
     expect(presentation.subtitle).toBe("");
   });
 
-  it("stays in the loading state when neither field is known", () => {
+  it("shows a fallback when a provider omits the title and task", () => {
     const presentation = buildSubagentRowPresentationData(
       providerRow({ title: null, description: null }),
     );
-    expect(presentation.titleState).toBe("loading");
+    expect(presentation.titleState).toBe("ready");
+    expect(presentation.label).toBe("Subagent");
   });
 
   it("leaves managed subagent rows with no subtitle", () => {

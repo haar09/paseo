@@ -1,3 +1,4 @@
+import { providerSubagentTabLabel } from "@/panels/tab-labels";
 import type { TFunction } from "i18next";
 import type { ComposerTrackPillSegment } from "@/composer/tracks";
 import type { SidebarStateBucket } from "@/utils/sidebar-agent-state";
@@ -36,7 +37,7 @@ export interface SubagentRowPresentationData {
   kind: "agent";
   label: string;
   subtitle: string;
-  titleState: "ready" | "loading";
+  titleState: "ready";
   statusBucket: SidebarStateBucket | null;
 }
 
@@ -45,16 +46,16 @@ export function buildSubagentRowPresentationData(row: SubagentRow): SubagentRowP
   // own the compact secondary context because model, effort, and usage semantics differ.
   const description = resolveRowLabel(row.description);
   const title = resolveRowLabel(row.title);
-  const label = description ?? title;
+  const label = description ?? title ?? providerSubagentTabLabel(null);
   const providerSubtitle = row.kind === "provider" ? resolveRowLabel(row.subtitle) : null;
   const subtitle = providerSubtitle ?? (description ? title : null);
   const status = presentationStatus(row);
   return {
     key: `${row.kind}_subagent_${row.id}`,
     kind: "agent",
-    label: label ?? "",
+    label,
     subtitle: subtitle ?? "",
-    titleState: label ? "ready" : "loading",
+    titleState: "ready",
     statusBucket:
       row.kind === "paseo" && row.needsPermission
         ? "needs_input"

@@ -81,7 +81,12 @@ export function isGroupableToolCall(
     return false;
   }
   const descriptor = describeToolCall(item);
-  return descriptor.detail.type !== "plan" && descriptor.name.trim().toLowerCase() !== "speak";
+  // Child work can outlive the parent run. Its launch must not own the following steps.
+  return (
+    descriptor.detail.type !== "sub_agent" &&
+    descriptor.detail.type !== "plan" &&
+    descriptor.name.trim().toLowerCase() !== "speak"
+  );
 }
 
 function createRun(calls: readonly GroupableItem[], isSealed: boolean): ToolCallRun {

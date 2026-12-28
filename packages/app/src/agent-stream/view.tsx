@@ -1,4 +1,5 @@
 import { ChatFind, ChatFindExpansion } from "@/agent-stream/chat-find";
+import { SubagentLaunchRow } from "@/subagents/launch-row";
 import { permissionRequestTitle } from "@/agent-stream/permission-title";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { useRetainedValue } from "@/hooks/use-retained-value";
@@ -960,6 +961,19 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         if (payload.source === "agent") {
           const data = payload.data;
 
+          if (data.detail.type === "sub_agent") {
+            return (
+              <SubagentLaunchRow
+                serverId={resolvedServerId}
+                parentAgentId={agentId}
+                workspaceKey={workspace?.key}
+                call={data}
+                detail={data.detail}
+                isLastInSequence={isLastInSequence}
+              />
+            );
+          }
+
           if (
             data.name === "speak" &&
             data.detail.type === "unknown" &&
@@ -1011,7 +1025,14 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
           />
         );
       },
-      [agentId, context.cwd, resolvedServerId, setInlineDetailsExpanded, handleToolCallOpenFile],
+      [
+        agentId,
+        context.cwd,
+        resolvedServerId,
+        setInlineDetailsExpanded,
+        handleToolCallOpenFile,
+        workspace,
+      ],
     );
 
     // Read through a stable event so live group updates do not change the renderer identity

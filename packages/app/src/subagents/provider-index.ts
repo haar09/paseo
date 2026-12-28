@@ -27,6 +27,24 @@ export function getProviderSubagentDescriptor(
   return descriptors.get(parentPrefixFromKey(key))?.get(key);
 }
 
+/** A launch may be replayed or have no corresponding transcript. Never guess from a title. */
+export function findProviderSubagentForCall(
+  descriptors: ProviderDescriptors,
+  serverId: string,
+  parentAgentId: string,
+  callId: string,
+): ProviderSubagentDescriptorPayload | undefined {
+  const children = descriptors.get(parentPrefix(serverId, parentAgentId));
+  if (!children || !callId) return undefined;
+  let match: ProviderSubagentDescriptorPayload | undefined;
+  for (const child of children.values()) {
+    if (child.toolCallId !== callId || child.parentSubagentId || child.archivedAt) continue;
+    if (match) return undefined;
+    match = child;
+  }
+  return match;
+}
+
 export function replaceProviderDescriptorBucket(
   descriptors: ProviderDescriptors,
   prefix: string,

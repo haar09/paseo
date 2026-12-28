@@ -1,4 +1,8 @@
-import { getProviderSubagentDescriptor, updateProviderDescriptor } from "./provider-index";
+import {
+  findProviderSubagentForCall,
+  getProviderSubagentDescriptor,
+  updateProviderDescriptor,
+} from "./provider-index";
 import { createHistoryStartPagination } from "@/agent-stream/history-start-pagination";
 import { DaemonConnectionError } from "@getpaseo/client/internal/daemon-client";
 import { afterEach, describe, expect, expectTypeOf, test, vi } from "vitest";
@@ -933,6 +937,32 @@ describe("resyncing after the update feed resubscribes", () => {
       toolCallId: id,
     };
   }
+
+  test("opens only the exact child of a launch and reads its latest status", () => {
+    const key = providerSubagentKey(SERVER_ID, PARENT_ID, SUBAGENT_ID);
+    const launch = { ...child(SUBAGENT_ID, PARENT_ID, "running"), toolCallId: "launch" };
+    const descriptors = updateProviderDescriptor(new Map(), key, launch);
+    expect(findProviderSubagentForCall(descriptors, SERVER_ID, PARENT_ID, "launch")).toBe(launch);
+    expect(findProviderSubagentForCall(descriptors, SERVER_ID, PARENT_ID, "other")).toBeUndefined();
+    expect(
+      findProviderSubagentForCall(descriptors, SERVER_ID, "another", "launch"),
+    ).toBeUndefined();
+    expect(
+      findProviderSubagentForCall(descriptors, "another", PARENT_ID, "launch"),
+    ).toBeUndefined();
+    const finished = updateProviderDescriptor(descriptors, key, { ...launch, status: "completed" });
+    expect(findProviderSubagentForCall(finished, SERVER_ID, PARENT_ID, "launch")?.status).toBe(
+      "completed",
+    );
+    const archived = updateProviderDescriptor(finished, key, {
+      ...launch,
+      archivedAt: launch.createdAt,
+    });
+    expect(findProviderSubagentForCall(archived, SERVER_ID, PARENT_ID, "launch")).toBeUndefined();
+    const otherKey = providerSubagentKey(SERVER_ID, PARENT_ID, "other");
+    const siblings = updateProviderDescriptor(finished, otherKey, { ...launch, id: "other" });
+    expect(findProviderSubagentForCall(siblings, SERVER_ID, PARENT_ID, "launch")).toBeUndefined();
+  });
 
   function fakeDaemon(lists: Record<string, ProviderSubagentDescriptorPayload[]>) {
     const requested: string[] = [];

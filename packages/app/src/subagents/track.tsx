@@ -278,8 +278,7 @@ function SubagentsTrackRow({
   const rowServerId = row.kind === "paseo" ? row.address.serverId : serverId;
   const hostLabel = useHosts().find((host) => host.serverId === rowServerId)?.label ?? rowServerId;
   const presentation = useRowPresentation(row, rowServerId);
-  const displayLabel =
-    presentation.titleState === "loading" ? t("common.states.loading") : presentation.label;
+  const displayLabel = presentation.label;
   const state = presentation.statusBucket;
   const stateLabel = isIOS && state ? t(stateLabels[state]) : null;
   const showProviderArchive =
