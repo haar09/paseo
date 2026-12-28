@@ -1,7 +1,7 @@
 import { ActionScope } from "@/actions";
 import { useOverlayRegistration, type KeyboardInputEvent } from "@/keyboard";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, ReactNode, Ref } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Keyboard, Platform, type ScrollView as RNScrollView, Text, View } from "react-native";
@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/isolated-bottom-sheet-modal";
 import { useRetainedPanelActive } from "@/components/retained-panel";
 import { ScrollView } from "@/components/ui/scroll-view";
+import { useSheetReveal, type SheetReveal } from "@/components/ui/sheet-reveal";
 import { useDragScrollContainer } from "@/dnd";
 import { isIOS, isWeb } from "@/constants/platform";
 import { BottomSafeAreaInset } from "@/components/ui/bottom-safe-area-inset";
@@ -125,6 +126,17 @@ const styles = StyleSheet.create((theme) => ({
     justifyContent: "center",
     alignItems: "center",
     padding: theme.spacing[6],
+  },
+  desktopLayerTop: {
+    ...StyleSheet.absoluteFill,
+    alignItems: "center",
+    padding: theme.spacing[6],
+  },
+  // With the card's `maxHeight` this leaves room below it.
+  desktopTopSpace: {
+    height: "10%",
+    flexShrink: 0,
+    pointerEvents: "none" as const,
   },
   desktopCard: {
     overflow: "hidden",
@@ -375,8 +387,20 @@ export function SheetBottomInset(props: ViewProps) {
  * the compact sheet ended up rendering its cards flush to the screen edges. See
  * docs/unistyles.md "Main Gotcha: contentContainerStyle".
  */
-function SheetContent({ style, children }: { style: StyleProp<ViewStyle>; children: ReactNode }) {
-  return <View style={[styles.sheetContent, style]}>{children}</View>;
+function SheetContent({
+  ref,
+  style,
+  children,
+}: {
+  ref?: Ref<View>;
+  style: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  return (
+    <View ref={ref} collapsable={false} style={[styles.sheetContent, style]}>
+      {children}
+    </View>
+  );
 }
 
 const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
@@ -634,6 +658,8 @@ export function SheetFooter({
   return <View style={[styles.footer, style]}>{children}</View>;
 }
 
+type DesktopAnchor = "center" | "top";
+
 interface AdaptiveModalSheetBaseProps {
   /**
    * The title row with the close button. Leave it out when the body draws its own chrome, such as
@@ -664,6 +690,13 @@ interface AdaptiveModalSheetBaseProps {
   testID?: string;
   /** Override the max width of the desktop card. */
   desktopMaxWidth?: number;
+  /**
+   * `top` holds the desktop card's top edge while its content grows and shrinks, for a sheet whose
+   * choices reveal more under them. The default keeps the card centered.
+   */
+  desktopAnchor?: DesktopAnchor;
+  /** Scrolls the body to something in it the user has to see. */
+  bodyRef?: Ref<SheetReveal>;
   presentation?: "push" | "replace";
   /** Full body viewport below the header, including space beyond the content. */
   bodyStyle?: StyleProp<ViewStyle>;
@@ -726,6 +759,7 @@ function CompactSheetBody({
   testID,
   footer,
   scrollable,
+  bodyRef,
   bodyStyle,
   contentStyle,
   children,
@@ -736,6 +770,7 @@ function CompactSheetBody({
   testID?: string;
   footer: ReactNode;
   scrollable: boolean;
+  bodyRef?: Ref<SheetReveal>;
   bodyStyle?: StyleProp<ViewStyle>;
   contentStyle?: StyleProp<ViewStyle>;
   children: ReactNode;
@@ -746,6 +781,7 @@ function CompactSheetBody({
   // system bar and still clear it at rest.
   const bodyClearanceStyle = useBottomSheetSafeAreaPaddingStyle(scrollable && !footer);
   const scrollRef = useRef<RNScrollView>(null);
+  const { viewportRef, contentRef } = useSheetReveal(bodyRef, scrollRef);
   const { scrollProps: dragScrollProps, ScrollScope } = useDragScrollContainer({
     scrollRef,
     axis: "vertical",
@@ -761,7 +797,7 @@ function CompactSheetBody({
           testID={testID}
         />
       ) : null}
-      <View style={[styles.compactStaticContent, bodyStyle]}>
+      <View ref={viewportRef} collapsable={false} style={[styles.compactStaticContent, bodyStyle]}>
         {scrollable ? (
           <ScrollView
             ref={scrollRef}
@@ -773,7 +809,9 @@ function CompactSheetBody({
           >
             <ScrollScope>
               <Animated.View style={[SCROLL_CONTENT_GROW, bodyClearanceStyle]}>
-                <SheetContent style={[styles.contentGrow, contentStyle]}>{children}</SheetContent>
+                <SheetContent ref={contentRef} style={[styles.contentGrow, contentStyle]}>
+                  {children}
+                </SheetContent>
               </Animated.View>
             </ScrollScope>
           </ScrollView>
@@ -930,6 +968,14 @@ function resolveDismissal({
   };
 }
 
+function desktopLayerStyle(anchor: DesktopAnchor | undefined) {
+  return anchor === "top" ? styles.desktopLayerTop : styles.desktopLayer;
+}
+
+function DesktopTopSpace({ anchor }: { anchor: DesktopAnchor | undefined }) {
+  return anchor === "top" ? <View style={styles.desktopTopSpace} /> : null;
+}
+
 function AdaptiveModalSheetPresentation({
   header,
   showCloseButton: requestedShowCloseButton,
@@ -946,8 +992,10 @@ function AdaptiveModalSheetPresentation({
   snapPoints,
   testID,
   desktopMaxWidth,
+  desktopAnchor,
   desktopHeight,
   scrollable = true,
+  bodyRef,
   presentation,
   contentStyle,
   bodyStyle,
@@ -1048,7 +1096,7 @@ function AdaptiveModalSheetPresentation({
     [keyboard?.keys],
   );
   const overlayHandle = useOverlayRegistration({
-    name: "paseo/dialog",
+    name: "paseo.dialog",
     keys: overlayKeys,
     active: visible,
     layer: modalLayer,
@@ -1056,6 +1104,10 @@ function AdaptiveModalSheetPresentation({
     initialFocus,
   });
   const desktopScrollRef = useRef<RNScrollView>(null);
+  const desktopReveal = useSheetReveal(
+    surface === "dialog" ? bodyRef : undefined,
+    desktopScrollRef,
+  );
   const { scrollProps: desktopDragScrollProps, ScrollScope: DesktopScrollScope } =
     useDragScrollContainer({
       scrollRef: desktopScrollRef,
@@ -1093,6 +1145,7 @@ function AdaptiveModalSheetPresentation({
               testID={testID}
               footer={footerView}
               scrollable={scrollable}
+              bodyRef={bodyRef}
               bodyStyle={bodyStyle}
               contentStyle={contentStyle}
             >
@@ -1112,7 +1165,11 @@ function AdaptiveModalSheetPresentation({
       {header ? (
         <SheetHeaderView header={header} onClose={onClose} showCloseButton={showCloseButton} />
       ) : null}
-      <View style={[scrollable ? styles.desktopScrollContainer : desktopStaticStyle, bodyStyle]}>
+      <View
+        ref={desktopReveal.viewportRef}
+        collapsable={false}
+        style={[scrollable ? styles.desktopScrollContainer : desktopStaticStyle, bodyStyle]}
+      >
         {scrollable ? (
           <ScrollView
             ref={desktopScrollRef}
@@ -1123,7 +1180,12 @@ function AdaptiveModalSheetPresentation({
             showsVerticalScrollIndicator
           >
             <DesktopScrollScope>
-              <SheetContent style={[styles.contentGrow, contentStyle]}>{children}</SheetContent>
+              <SheetContent
+                ref={desktopReveal.contentRef}
+                style={[styles.contentGrow, contentStyle]}
+              >
+                {children}
+              </SheetContent>
             </DesktopScrollScope>
           </ScrollView>
         ) : (
@@ -1154,10 +1216,11 @@ function AdaptiveModalSheetPresentation({
       dim={dialog.dim}
       backdropColor={DESKTOP_BACKDROP_COLOR}
       style={desktopOverlayStyle}
-      layerStyle={styles.desktopLayer}
+      layerStyle={desktopLayerStyle(desktopAnchor)}
       testID={testID}
     >
       <DismissBackdrop label={t("common.actions.dismiss")} onPress={onClose} />
+      <DesktopTopSpace anchor={desktopAnchor} />
       <View ref={overlayHandle.ref} style={desktopCardStyle} role="dialog" aria-modal tabIndex={-1}>
         <ActionScope activation={overlayHandle.actionScope}>{cardInner}</ActionScope>
       </View>

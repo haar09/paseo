@@ -39,6 +39,8 @@ function attachmentSymbol(id: string) {
   switch (id) {
     case "image":
       return "photo";
+    case "take-photo":
+      return "camera";
     case "paste-image":
       return "doc.on.clipboard";
     case "file":
