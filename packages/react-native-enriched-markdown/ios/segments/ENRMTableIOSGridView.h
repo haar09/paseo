@@ -41,6 +41,7 @@ typedef NS_ENUM(NSInteger, ENRMTableIOSItemKind) {
 /// Asked when a touch lands on a link: a link with a menu is left to the context-menu
 /// interaction, so the long-press recognizer must not take that touch.
 @property (nonatomic, copy, nullable) BOOL (^hasLinkContextMenu)(NSString *url);
+- (nullable NSString *)cellTextAtPoint:(CGPoint)point;
 - (nullable ENRMTableIOSItemHit *)linkAtPoint:(CGPoint)point;
 
 - (void)updateWithRows:(NSArray<ENRMTableIOSRowData *> *)rows

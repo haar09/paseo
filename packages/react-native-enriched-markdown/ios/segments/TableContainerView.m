@@ -623,7 +623,23 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
                      actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggestedActions) { return linkMenu; }];
   }
   if (!self.dynamicProps.enableBlockContextMenu) {
-    return nil;
+    // The grid draws its own text, so selectable cells need their own copy action.
+    if (!self.dynamicProps.selectable)
+      return nil;
+    NSString *cell = [(ENRMTableIOSGridView *)_gridContainer cellTextAtPoint:location];
+    if (!cell.length)
+      return nil;
+    UIAction *copyCell = [UIAction actionWithTitle:self.dynamicProps.menuCopyLabel
+                                            image:[RCTUIImage systemImageNamed:@"doc.on.doc"]
+                                       identifier:nil
+                                          handler:^(__kindof UIAction *action) { copyStringToPasteboard(cell); }];
+    copyCell.subtitle = cell;
+    return [UIContextMenuConfiguration
+        configurationWithIdentifier:nil
+                    previewProvider:nil
+                     actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggestedActions) {
+                       return [UIMenu menuWithTitle:@"" children:@[ copyCell ]];
+                     }];
   }
   return [UIContextMenuConfiguration
       configurationWithIdentifier:nil

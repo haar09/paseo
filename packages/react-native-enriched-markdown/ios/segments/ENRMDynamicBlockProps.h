@@ -27,6 +27,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong, nullable) ENRMLinkContextMenus *linkContextMenus;
 @property (nonatomic, assign) BOOL enableLinkPreview;
 @property (nonatomic, assign) BOOL enableBlockContextMenu;
+@property (nonatomic, assign) BOOL selectable;
 @property (nonatomic, assign) BOOL enableCodeBlockPress;
 @property (nonatomic, copy, nullable, getter=menuCopyLabel) NSString *copyLabel;
 @property (nonatomic, copy, nullable, getter=menuCopyAsMarkdownLabel) NSString *copyAsMarkdownLabel;

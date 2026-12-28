@@ -31,6 +31,7 @@ const source = [
   "- List **`MMMMiiii`**",
   "> Quote **`MMMMiiii`**",
   "Normal **bold** and *italic* prose.",
+  "| City | Code | Note |\n| --- | --- | --- |\n| İzmir | **`TR-35`** | |\n| Ankara | TR-06 | [Link](https://example.com) |",
 ].join("\n\n");
 
 const wrappingSource = [

@@ -1176,6 +1176,7 @@ static char kENRMSegmentFadeAnimatorKey;
   }
 
   _selectable = newViewProps.selectable;
+  _dynamicBlockProps.selectable = _selectable;
 
   for (RCTUIView *segment in _segmentViews) {
     if ([segment isKindOfClass:[EnrichedMarkdownInternalText class]]) {

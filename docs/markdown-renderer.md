@@ -18,7 +18,7 @@ Tap a photo to zoom or use the share sheet. Press and hold the inline preview to
 ## Native selection limits
 
 - Selection stops at a Mermaid diagram. A diagram in a list or quote renders outside it until the library has a native block renderer.
-- iOS table cells are not selectable. Android selects within one cell.
+- On iOS, long-press a nonempty table cell to copy its plain text. Links keep their own menu. The grid draws text directly, so iOS has no selection handles inside cells. Android selects within one cell.
 - A raster image at the start of a paragraph becomes a block on native, even with text after it. Only a native library change and a new app build can fix it.
 
 ## The fork

@@ -7,6 +7,10 @@ code-to-body size ratio at every heading level; fenced code keeps the code-size
 token. Bold and links preserve the resulting size. Check the glyphs, not the background height: native backgrounds use
 line metrics.
 
+On iOS, long-press the bold code in the table and paste into Notes. Expect
+`TR-35` alone, without Markdown markers. Repeat with İzmir and TR-06. The empty
+cell has no copy action. Long-pressing Link still opens the link menu.
+
 Use a development client rebuilt from this checkout. In a disposable checkout,
 temporarily replace `packages/app/index.ts` with:
 

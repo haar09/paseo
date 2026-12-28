@@ -118,12 +118,7 @@
 
 #pragma mark - Link hit-testing
 
-- (BOOL)cellAtPoint:(CGPoint)point
-          rowOrigin:(out CGFloat *)outRowY
-          rowHeight:(out CGFloat *)outRowH
-          colOrigin:(out CGFloat *)outColX
-           colWidth:(out CGFloat *)outColW
-           cellText:(out NSAttributedString *__autoreleasing *)outText
+- (NSAttributedString *)cellAtPoint:(CGPoint)point frame:(CGRect *)frame
 {
   CGFloat rowY = 0;
   for (NSUInteger r = 0; r < _tableRows.count; r++) {
@@ -135,21 +130,23 @@
         if (point.x >= colX && point.x < colX + cw) {
           ENRMTableIOSRowData *rowData = _tableRows[r];
           if (c >= rowData.cellTexts.count)
-            return NO;
-          *outRowY = rowY;
-          *outRowH = rh;
-          *outColX = colX;
-          *outColW = cw;
-          *outText = rowData.cellTexts[c];
-          return YES;
+            return nil;
+          if (frame)
+            *frame = CGRectMake(colX, rowY, cw, rh);
+          return rowData.cellTexts[c];
         }
         colX += cw;
       }
-      return NO;
+      return nil;
     }
     rowY += rh;
   }
-  return NO;
+  return nil;
+}
+
+- (NSString *)cellTextAtPoint:(CGPoint)point
+{
+  return [self cellAtPoint:point frame:NULL].string;
 }
 
 static ENRMTableIOSItemHit *itemInAttributedString(NSAttributedString *text, CGRect textRect, CGPoint point)
@@ -202,13 +199,12 @@ static ENRMTableIOSItemHit *itemInAttributedString(NSAttributedString *text, CGR
 
 - (ENRMTableIOSItemHit *)itemAtPoint:(CGPoint)point
 {
-  CGFloat rowY, rowH, colX, colW;
-  NSAttributedString *text;
-  if (![self cellAtPoint:point rowOrigin:&rowY rowHeight:&rowH colOrigin:&colX colWidth:&colW cellText:&text])
+  CGRect frame;
+  NSAttributedString *text = [self cellAtPoint:point frame:&frame];
+  if (!text)
     return nil;
 
-  CGRect textRect = CGRectMake(colX + _horizontalCellPadding, rowY + _verticalCellPadding,
-                               colW - _horizontalCellPadding * 2, rowH - _verticalCellPadding * 2);
+  CGRect textRect = CGRectInset(frame, _horizontalCellPadding, _verticalCellPadding);
   if (!CGRectContainsPoint(textRect, point))
     return nil;
 
@@ -253,7 +249,7 @@ static ENRMTableIOSItemHit *itemInAttributedString(NSAttributedString *text, CGR
     return YES;
   // Reject before recognition so the context-menu interaction can own this touch.
   NSString *url = [self linkAtPoint:[touch locationInView:self]].url;
-  return !(url && self.hasLinkContextMenu && self.hasLinkContextMenu(url));
+  return url && !(self.hasLinkContextMenu && self.hasLinkContextMenu(url));
 }
 
 - (void)handleLongPress:(UILongPressGestureRecognizer *)recognizer
