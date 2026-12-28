@@ -3,6 +3,7 @@ import path from "node:path";
 import { expect, test, type Page } from "../support/fixtures";
 import { installDaemonWebSocketGate } from "../support/helpers/daemon-websocket-gate";
 import {
+  downloadFileFromPreview,
   expandFolder,
   expectFileTabOpen,
   expectFileText,
@@ -191,6 +192,45 @@ async function openLongFile(
   });
   await expect(page.getByTestId("file-mode-preview")).toBeVisible({ timeout: 30_000 });
 }
+
+test("data preview shows CSV edits and JSON branches through Files", async ({
+  page,
+  withWorkspace,
+}) => {
+  const workspace = await withWorkspace({ prefix: "file-data-preview-" });
+  const csv = path.join(workspace.repoPath, "metrics.csv");
+  await writeFile(csv, "name,score\nAna,20\nSam,8\n");
+  await writeFile(path.join(workspace.repoPath, "report.json"), '{"detail":{"count":12}}');
+  await workspace.navigateTo();
+  await openWorkspaceFile(page, "metrics.csv");
+  const preview = visibleFilePane(page).getByTestId("file-data-preview");
+  await expect(preview.getByText("Ana")).toBeInViewport();
+  await selectFileView(page, "Source");
+  await replaceFileEditorText(page, "name,score\nSam,12\n");
+  await selectFileView(page, "Preview");
+  await expect(preview.getByText("12", { exact: true })).toBeInViewport();
+  await expectFileText(csv, "name,score\nSam,12\n");
+  await openWorkspaceFile(page, "report.json");
+  await preview.getByText('"detail"', { exact: true }).click();
+  await expect(preview.getByText(/"count".*12/)).toBeInViewport();
+});
+
+test("binary preview shows a hex sample and downloads the original bytes", async ({
+  page,
+  withWorkspace,
+}, testInfo) => {
+  const bytes = Buffer.from([0, 1, 2, 127, 128, 255, 10]);
+  await openTrackedFile(page, withWorkspace, {
+    prefix: "file-hex-preview-",
+    relativePath: "example.bin",
+    content: bytes,
+  });
+  await expect(visibleFilePane(page).getByText(/00 01 02 7f 80 ff 0a/)).toBeVisible();
+  const download = await downloadFileFromPreview(page);
+  const target = testInfo.outputPath("example.bin");
+  await download.saveAs(target);
+  expect(await readFile(target)).toEqual(bytes);
+});
 
 test.describe("Markdown and image previews", () => {
   test("refreshes Markdown and preserves edits across Preview and Source without re-reading", async ({

@@ -64,25 +64,61 @@ describe("built-in file panels", () => {
   });
 
   it("has no Source for files that are not text", () => {
-    expect(candidateIds({ path: "archive.zip", kind: "binary" })).toEqual([]);
+    expect(candidateIds({ path: "raw.bin", kind: "binary" })).toEqual([]);
   });
 
-  it.each(["png", "jpg", "jpeg", "gif", "webp", "svg"])(
-    "registers the image extension %s",
-    (extension) => {
-      const resolution = resolveFilePanel({
-        file: { path: `/capture.${extension.toUpperCase()}`, kind: "image" },
-        candidates: builtins,
-        associations: { [`ext:${extension}`]: "builtin:markdown" },
-      });
-      expect(resolution.panel?.id).toBe("builtin:image");
-      expect(
-        resolveFilePanel({
-          file: { path: "capture.png", kind: "binary" },
-          candidates: builtins,
-          associations: {},
-        }).panel,
-      ).toBeNull();
+  it.each(["json", "csv", "tsv"])("keeps .%s in one panel with Preview and Source", (ext) => {
+    expect(candidateIds(textFile("file." + ext))).toEqual(["builtin:data"]);
+  });
+
+  it.each(["mp4", "mov", "m4v", "webm", "mp3", "wav", "m4a", "ogg", "flac"])(
+    "selects the player for binary .%s",
+    (ext) => {
+      expect(panelId({ path: "clip." + ext, kind: "binary" })).toBe("builtin:media");
+      expect(panelId(textFile("clip." + ext))).toBe("builtin:source");
     },
   );
+
+  it("uses the built-in document and archive panels and respects a saved PDF plugin", () => {
+    const pdf = { path: "report.PDF", kind: "binary" } as const;
+    expect(panelId(pdf)).toBe("builtin:pdf");
+    expect(panelId({ path: "archive.zip", kind: "binary" })).toBe("builtin:zip");
+    const plugin = { ...richMarkdown, id: "plugin:pdf/viewer", files: { extensions: ["pdf"] } };
+    expect(
+      resolveFilePanel({
+        file: pdf,
+        candidates: filePanelCatalog([plugin]),
+        associations: { "ext:pdf": plugin.id },
+      }).panel,
+    ).toBe(plugin);
+  });
+
+  it.each([
+    "png",
+    "jpg",
+    "jpeg",
+    "gif",
+    "webp",
+    "svg",
+    "heic",
+    "heif",
+    "avif",
+    "bmp",
+    "tif",
+    "tiff",
+  ])("registers the image extension %s", (extension) => {
+    const resolution = resolveFilePanel({
+      file: { path: `/capture.${extension.toUpperCase()}`, kind: "image" },
+      candidates: builtins,
+      associations: { [`ext:${extension}`]: "builtin:markdown" },
+    });
+    expect(resolution.panel?.id).toBe("builtin:image");
+    expect(
+      resolveFilePanel({
+        file: { path: "capture.png", kind: "binary" },
+        candidates: builtins,
+        associations: {},
+      }).panel,
+    ).toBeNull();
+  });
 });

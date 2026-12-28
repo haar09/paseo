@@ -216,6 +216,9 @@ async function runDirectoryExamplesJourney(page: Page) {
 
     await test.step("mounts the PDF frame across wide and compact viewports", async () => {
       await openFile(page, "report.pdf");
+      await expect(page.getByTestId("pdf-file-preview")).toHaveAttribute("src", /^blob:/);
+      await page.getByRole("radio", { name: "PDF — pdf-panel", exact: true }).click();
+      await page.getByRole("button", { name: "Use", exact: true }).click();
       await expectPdfDocumentPreview(page);
     });
 

@@ -4324,8 +4324,8 @@ example implements these steps.
 ### Selection and Open with
 
 A plugin panel is a candidate for every file its selector matches, text or binary. The built-in
-panels require the host's file kind: Markdown, HTML, and **Source** open text files; Image opens
-images. The Markdown and HTML panels each have a Preview and a Source view of the file, switched
+panels require the host's file kind: Markdown, HTML, Data and **Source** open text files. Image opens
+images. PDF, Media and ZIP open binary files. The Markdown, HTML and Data panels each have a Preview and a Source view of the file, switched
 in their toolbar. **Source**, Paseo's editor, is the built-in panel for text files that no other
 built-in panel claims; it is never offered beside another built-in panel. Candidates are ordered:
 the built-in panel that claims the file, then plugin panels in host catalog order, then Source
@@ -4347,8 +4347,8 @@ Users choose a panel three ways: the picker on first open, **Open with…** in t
 **Settings → Chat & panes → Files** (shown when a plugin registers a file panel). Open with switches the current tab and wins over the remembered association
 for this tab until it is retargeted; its **Always use** remembers the shown panel. Opening a file
 at a line, from a link or a search result, switches the tab to its built-in panel, which shows the
-line in its Source view. Files with no candidate show **Binary preview unavailable**; binary files
-have no Source panel.
+line in its Source view. Files with no candidate show metadata and file actions, plus a hex preview for
+small files. This fallback stays out of the picker so a plugin can own a binary format.
 
 ### DocumentFrame
 

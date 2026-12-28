@@ -5,6 +5,11 @@ import { ScrollView, Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { ZoomableImage } from "@/components/zoomable-viewport/image";
 import { useSessionStore } from "@/stores/session-store";
+import { isIOS, isWeb } from "@/constants/platform";
+import { BinaryPanel } from "./binary";
+import { MediaPanel } from "./media";
+import { DataPreview } from "./data";
+import { DocumentFrame } from "./document-frame";
 import { FileHtmlPreview } from "./html-preview";
 import { FilePanelLoading } from "./loading";
 import { FileMarkdownPreview } from "./markdown-preview";
@@ -59,11 +64,37 @@ function HtmlPreview({ text }: TextFilePreviewProps) {
   );
 }
 
-function ImagePanel({ file }: BuiltinFilePanelProps) {
+function DataPanel(props: BuiltinFilePanelProps) {
+  return <TextFilePanel {...props} preview={DataPreview} />;
+}
+
+function ZipPanel({ file }: BuiltinFilePanelProps) {
+  return <BinaryPanel file={file} zip />;
+}
+
+function PdfPanel({ file }: BuiltinFilePanelProps) {
+  if ((!isIOS && !isWeb) || file.mimeType !== "application/pdf" || file.size > 64 * 1024 * 1024) {
+    return <BinaryPanel file={file} />;
+  }
+  return <PdfDocument file={file} />;
+}
+
+function PdfDocument({ file }: Pick<BuiltinFilePanelProps, "file">) {
   const url = useFileUrl(file);
   if (url.status === "loading") return <FilePanelLoading />;
+  if (url.status === "error") return <BinaryPanel file={file} />;
+  return <DocumentFrame key={url.url} url={url.url} testID="pdf-file-preview" />;
+}
+
+function ImagePanel({ file }: BuiltinFilePanelProps) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const url = useFileUrl(file);
+  const uri = url.status === "ready" ? url.url : null;
+  const reportFailure = useCallback(() => setFailedUrl(uri), [uri]);
+  if (url.status === "loading") return <FilePanelLoading />;
   if (url.status === "error") return <FilePanelError message={url.error.message} />;
-  return <ZoomableImage uri={url.url} testID="image-file-preview" />;
+  if (failedUrl === url.url) return <BinaryPanel file={file} />;
+  return <ZoomableImage onError={reportFailure} uri={url.url} testID="image-file-preview" />;
 }
 
 function FilePanelError({ message }: { message: string }) {
@@ -78,6 +109,10 @@ const components = {
   "builtin:markdown": MarkdownPanel,
   "builtin:html": HtmlPanel,
   "builtin:image": ImagePanel,
+  "builtin:pdf": PdfPanel,
+  "builtin:data": DataPanel,
+  "builtin:media": MediaPanel,
+  "builtin:zip": ZipPanel,
   "builtin:source": SourcePanel,
 };
 

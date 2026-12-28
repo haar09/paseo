@@ -17,8 +17,37 @@ const renderingPanels = [
   {
     id: "builtin:image",
     builtin: true,
-    files: { extensions: ["png", "jpg", "jpeg", "gif", "webp", "svg"] },
+    files: {
+      extensions: [
+        "png",
+        "jpg",
+        "jpeg",
+        "gif",
+        "webp",
+        "svg",
+        "heic",
+        "heif",
+        "avif",
+        "bmp",
+        "tif",
+        "tiff",
+      ],
+    },
     fileKind: "image",
+  },
+  { id: "builtin:pdf", builtin: true, files: { extensions: ["pdf"] }, fileKind: "binary" },
+  {
+    id: "builtin:media",
+    builtin: true,
+    files: { extensions: ["mp4", "m4v", "mov", "webm", "mp3", "wav", "m4a", "ogg", "flac"] },
+    fileKind: "binary",
+  },
+  { id: "builtin:zip", builtin: true, files: { extensions: ["zip"] }, fileKind: "binary" },
+  {
+    id: "builtin:data",
+    builtin: true,
+    files: { extensions: ["csv", "tsv", "json"] },
+    fileKind: "text",
   },
 ] as const satisfies readonly FilePanelCandidate[];
 
