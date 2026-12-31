@@ -4,6 +4,9 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native-unistyles";
 import { TreeChevron, treeRowPaddingLeft } from "@/components/tree-primitives";
 import { PressHighlight } from "@/components/ui/press-highlight";
+import { isIOS } from "@/constants/platform";
+import { PreviewLine, PreviewLines } from "@/components/ui/preview-lines";
+import { PreviewText } from "@/components/ui/text-input/preview-text";
 import { SearchField } from "@/components/ui/search-field";
 import { filePanelExtension } from "../resolve";
 import type { TextFilePreviewProps } from "../source/panel";
@@ -61,6 +64,10 @@ function NoResults() {
   return <Text style={styles.notice}>{t("common.empty.noResults")}</Text>;
 }
 
+function tableRowText(row: string[]) {
+  return row.join("\t");
+}
+
 function dataRowKey(_: string[], index: number) {
   return String(index);
 }
@@ -85,53 +92,55 @@ function DataTable({ table, query }: { table: Table; query: string }) {
   );
 
   const renderRow = useCallback(
-    ({ item }: { item: string[] }) => {
+    ({ item, index }: { item: string[]; index: number }) => {
       return (
-        <View style={styles.row}>
+        <PreviewLine index={index} style={styles.row}>
           {columns.map(({ id, column }) => (
             <View key={id} style={styles.cell}>
-              <Text selectable style={styles.value}>
+              <Text selectable={!isIOS} style={styles.value}>
                 {item[column]}
               </Text>
             </View>
           ))}
-        </View>
+        </PreviewLine>
       );
     },
     [columns],
   );
 
   return (
-    <ScrollView horizontal style={styles.container} keyboardShouldPersistTaps="handled">
-      <View>
-        <View style={styles.header}>
-          {columns.map(({ id, title, column, onPress }) => (
-            <PressHighlight
-              key={id}
-              accessibilityRole="button"
-              aria-selected={sort?.column === column}
-              style={styles.cell}
-              highlightStyle={styles.pressed}
-              onPress={onPress}
-            >
-              <Text numberOfLines={3} style={styles.heading}>
-                {title}
-                {sort?.column === column && (sort.descending ? " ↓" : " ↑")}
-              </Text>
-            </PressHighlight>
-          ))}
+    <PreviewLines rows={rows} text={tableRowText}>
+      <ScrollView horizontal style={styles.container} keyboardShouldPersistTaps="handled">
+        <View>
+          <View style={styles.header}>
+            {columns.map(({ id, title, column, onPress }) => (
+              <PressHighlight
+                key={id}
+                accessibilityRole="button"
+                aria-selected={sort?.column === column}
+                style={styles.cell}
+                highlightStyle={styles.pressed}
+                onPress={onPress}
+              >
+                <Text numberOfLines={3} style={styles.heading}>
+                  {title}
+                  {sort?.column === column && (sort.descending ? " ↓" : " ↑")}
+                </Text>
+              </PressHighlight>
+            ))}
+          </View>
+          <FlatList
+            key={query}
+            data={rows}
+            keyExtractor={dataRowKey}
+            keyboardShouldPersistTaps="handled"
+            windowSize={5}
+            ListEmptyComponent={query.trim() ? NoResults : null}
+            renderItem={renderRow}
+          />
         </View>
-        <FlatList
-          key={query}
-          data={rows}
-          keyExtractor={dataRowKey}
-          keyboardShouldPersistTaps="handled"
-          windowSize={5}
-          ListEmptyComponent={query.trim() ? NoResults : null}
-          renderItem={renderRow}
-        />
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </PreviewLines>
   );
 }
 
@@ -184,12 +193,13 @@ interface NodeRowProps {
 function NodeRow({ item, open, searching, toggle }: NodeRowProps) {
   const handlePress = useCallback(() => toggle(item.id), [toggle, item.id]);
   const style = [styles.node, { paddingLeft: treeRowPaddingLeft(Math.min(item.depth, 6)) }];
+  const Label = item.children.length ? Text : PreviewText;
   const label = (
-    <Text selectable={!item.children.length} style={styles.value}>
+    <Label selectable={!item.children.length} style={styles.value}>
       <Text style={styles.label}>{item.label} </Text>
       {item.value}
       {item.children.length > 0 && " " + item.children.length}
-    </Text>
+    </Label>
   );
   if (!item.children.length || searching) return <View style={style}>{label}</View>;
 

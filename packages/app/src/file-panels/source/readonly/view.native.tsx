@@ -1,5 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
-import { FlatList, Text, View, type ListRenderItem } from "react-native";
+import { FlatList, Text, type ListRenderItem } from "react-native";
+import { PreviewLine, PreviewLines } from "@/components/ui/preview-lines";
+import { isIOS } from "@/constants/platform";
 import { StyleSheet } from "react-native-unistyles";
 import type { HighlightToken } from "@getpaseo/highlight/themes";
 import { syntaxTokenStyleFor } from "@/styles/syntax-token-styles";
@@ -55,15 +57,17 @@ export function FileSourceView({
   }, [lineCount, location.lineStart, navigationRevision]);
   if (!lines) return <FilePanelLoading />;
   return (
-    <FlatList
-      ref={listRef}
-      data={lines}
-      keyExtractor={sourceLineKey}
-      initialNumToRender={24}
-      windowSize={9}
-      getItemLayout={sourceLineLayout}
-      renderItem={renderSourceLine}
-    />
+    <PreviewLines rows={lines} text={sourceLineText}>
+      <FlatList
+        ref={listRef}
+        data={lines}
+        keyExtractor={sourceLineKey}
+        initialNumToRender={24}
+        windowSize={9}
+        getItemLayout={sourceLineLayout}
+        renderItem={renderSourceLine}
+      />
+    </PreviewLines>
   );
 }
 
@@ -77,9 +81,9 @@ const SourceLineView = memo(function SourceLineView({ tokens, number }: SourceLi
   // A token's offset in its line identifies it; its text and style can repeat.
   let offset = 0;
   return (
-    <View style={styles.line}>
+    <PreviewLine index={number - 1} style={styles.line}>
       <Text style={styles.gutter}>{number}</Text>
-      <Text selectable style={styles.text}>
+      <Text selectable={!isIOS} style={styles.text}>
         {tokens.map((token) => {
           const key = offset;
           offset += token.text.length;
@@ -90,7 +94,7 @@ const SourceLineView = memo(function SourceLineView({ tokens, number }: SourceLi
           );
         })}
       </Text>
-    </View>
+    </PreviewLine>
   );
 }, sameSourceLine);
 
@@ -103,6 +107,10 @@ function sameSourceLine(previous: SourceLineProps, next: SourceLineProps): boole
         token.text === next.tokens[index].text && token.style === next.tokens[index].style,
     )
   );
+}
+
+function sourceLineText(tokens: HighlightToken[]) {
+  return tokens.map((token) => token.text).join("");
 }
 
 function sourceLineKey(_tokens: HighlightToken[], index: number): string {

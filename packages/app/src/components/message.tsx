@@ -1,5 +1,6 @@
 import { usePromptLanguage } from "@/agent-commands";
 import { AppearanceText } from "@/appearance/text";
+import { PreviewText } from "@/components/ui/text-input/preview-text";
 import { useDisclosureHold } from "@/agent-stream/disclosure";
 import { MessageAuthor, MessagePreview, MessageSender } from "@/components/user-message";
 import { useStableEvent } from "@/hooks/use-stable-event";
@@ -409,15 +410,17 @@ function PromptBody({ source }: { source: string }) {
   return <PromptText source={source} prompt={prompt} style={userMessageStylesheet.text} />;
 }
 
+const SenderPreviewText = isIOS ? PreviewText : AppearanceText;
+
 /** A person's prompt shows pills. A notification from another agent shows as plain text. */
 function UserMessageText({ text, isFromAgent }: { text: string; isFromAgent: boolean }) {
   if (!isFromAgent) {
     return <PromptBody source={text} />;
   }
   return (
-    <AppearanceText selectable style={userMessageStylesheet.text} dataSet={MESSAGE_TEXT_DATASET}>
+    <SenderPreviewText selectable style={userMessageStylesheet.text} dataSet={MESSAGE_TEXT_DATASET}>
       {text}
-    </AppearanceText>
+    </SenderPreviewText>
   );
 }
 

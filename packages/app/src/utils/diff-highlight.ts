@@ -32,7 +32,7 @@ function diffLineCodeStart(line: DiffLine): number {
   return 0;
 }
 
-function diffLineCode(line: DiffLine): string {
+export function diffLineCode(line: DiffLine): string {
   const start = diffLineCodeStart(line);
   if (start === 0) return line.content;
   return line.content.slice(start);

@@ -9,6 +9,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  Alert,
   ScrollView,
   StyleSheet,
   View,
@@ -30,7 +31,9 @@ import { useKeyboardShift } from "@/keyboard/shift";
 import { inlineUnistylesStyle } from "@/styles/unistyles-inline-style";
 import { DocumentFileHeader } from "./document-file-header";
 import { pinnedHeaderTop } from "./header-layout";
-import { hitTestDiffBodyPoint } from "./native-hit-testing";
+import { useCopySourceText } from "./source-context-menu";
+import { isIOS } from "@/constants/platform";
+import { hitTestDiffBodyPoint, nativeDiffLineText } from "./native-hit-testing";
 import { useNativeScroll } from "./use-native-scroll";
 import { retainDiffViewport } from "./viewport";
 import { HorizontalScroll } from "./horizontal-scroll.native";
@@ -397,6 +400,8 @@ function NativeFileBody({
   mode: DiffSurfaceProps["mode"];
   horizontalOffsets: SharedValue<DiffHorizontalOffsets>;
 }) {
+  const { t } = useTranslation();
+  const copy = useCopySourceText();
   const touchRef = useRef<{ x: number; y: number; startedAt: number; moved: boolean } | null>(null);
   const reviewActions = mode.kind === "working" ? mode.reviewActions : undefined;
   const touchStart = useCallback((event: GestureResponderEvent) => {
@@ -420,7 +425,9 @@ function NativeFileBody({
     (event: GestureResponderEvent) => {
       const touch = touchRef.current;
       touchRef.current = null;
-      if (!touch || touch.moved || Date.now() - touch.startedAt > 500 || !reviewActions) return;
+      if (!touch || touch.moved) return;
+      const held = Date.now() - touch.startedAt > 500;
+      if (held ? !isIOS : !reviewActions) return;
       const hit = hitTestDiffBodyPoint({
         model,
         file,
@@ -428,9 +435,22 @@ function NativeFileBody({
         locationY: event.nativeEvent.locationY,
         horizontalOffset: horizontalOffsetForPath(horizontalOffsets.value, file.path),
       });
-      if (hit?.kind === "cell" && hit.target) reviewActions.onStartComment(hit.target);
+      if (held) {
+        const line = nativeDiffLineText(model, hit);
+        if (!line) return;
+        Alert.alert(
+          t("common.actions.copyLine"),
+          line.length > 200 ? line.slice(0, 200) + "…" : line,
+          [
+            { text: t("common.actions.cancel"), style: "cancel" },
+            { text: t("common.actions.copy"), onPress: () => copy(line) },
+          ],
+        );
+        return;
+      }
+      if (hit?.kind === "cell" && hit.target) reviewActions?.onStartComment(hit.target);
     },
-    [file, horizontalOffsets, model, reviewActions],
+    [copy, file, horizontalOffsets, model, reviewActions, t],
   );
   return (
     <View

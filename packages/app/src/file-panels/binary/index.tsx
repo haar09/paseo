@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
+import { PreviewText } from "@/components/ui/text-input/preview-text";
 import { useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native-unistyles";
 import { Button } from "@/components/ui/button";
@@ -82,9 +83,7 @@ function entryKey(_: ArchiveEntry, index: number) {
 function renderEntry({ item }: { item: ArchiveEntry }) {
   return (
     <View style={styles.entry}>
-      <Text selectable style={styles.path}>
-        {item.path}
-      </Text>
+      <PreviewText style={styles.path}>{item.path}</PreviewText>
       {!item.path.endsWith("/") && <Text style={styles.detail}>{formatFileSize(item.size)}</Text>}
     </View>
   );
@@ -106,12 +105,10 @@ function BinaryHeader({
   const copy = useCallback(() => void actions.copyPath(file.path), [actions, file]);
   return (
     <View style={styles.header}>
-      <Text selectable style={styles.title}>
-        {file.name}
-      </Text>
-      <Text selectable style={styles.detail}>
+      <PreviewText style={styles.title}>{file.name}</PreviewText>
+      <PreviewText style={styles.detail}>
         {file.mimeType} · {formatFileSize(file.size)}
-      </Text>
+      </PreviewText>
       <Text style={styles.detail}>
         {t("panels.file.binary.modified", { date: new Date(file.modifiedAt).toLocaleString() })}
       </Text>
@@ -147,9 +144,9 @@ function BinaryHeader({
       )}
       {preview.kind === "error" && (
         <>
-          <Text selectable style={styles.error}>
+          <PreviewText style={styles.error}>
             {preview.message || t("panels.file.failedToLoadPreview")}
-          </Text>
+          </PreviewText>
           <Button size="sm" variant="outline" onPress={retry}>
             {t("common.actions.retry")}
           </Button>
@@ -169,9 +166,7 @@ function BinaryHeader({
             {t("panels.file.binary.hex", { size: formatFileSize(preview.size) })}
           </Text>
           <ScrollView horizontal>
-            <Text selectable style={styles.hex}>
-              {preview.text}
-            </Text>
+            <PreviewText style={styles.hex}>{preview.text}</PreviewText>
           </ScrollView>
         </>
       )}

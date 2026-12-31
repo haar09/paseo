@@ -1,10 +1,24 @@
 import type { ParsedDiffFile } from "@getpaseo/protocol/messages";
 import { describe, expect, it } from "vitest";
 import { buildDiffDocumentModel } from "./model";
-import { hitTestDiffBodyPoint } from "./native-hit-testing";
+import { hitTestDiffBodyPoint, nativeDiffLineText } from "./native-hit-testing";
 import type { BuildDiffDocumentModelInput } from "./types";
 
 describe("native diff body-coordinate hit testing", () => {
+  it("copies the complete source line on the pressed side, excluding chrome and the opposite side", () => {
+    const model = build("split");
+    const row = model.rows.find(
+      (candidate) =>
+        candidate.kind === "line" && candidate.cells.length === 2 && candidate.cells.every(Boolean),
+    )!;
+    const left = hitAt(model, row.top, model.viewportWidth * 0.25);
+    const right = hitAt(model, row.top, model.viewportWidth * 0.75);
+    expect(nativeDiffLineText(model, left)).toBe("first-long-content");
+    expect(nativeDiffLineText(model, right)).toBe("first-long-content updated");
+    expect(nativeDiffLineText(model, null)).toBeNull();
+    expect(nativeDiffLineText(model, { kind: "header", path: "src/first.ts" })).toBeNull();
+  });
+
   it("resolves first and later files from their body-local coordinates", () => {
     const model = build("unified");
     const rows = model.rows.filter((row) => row.kind === "line" && row.cells[0]?.type === "add");
@@ -135,7 +149,7 @@ function diffFile(path: string, content: string): ParsedDiffFile {
         lines: [
           { type: "header", content: "@@ -1 +1 @@" },
           { type: "remove", content },
-          { type: "add", content },
+          { type: "add", content: content + " updated" },
         ],
       },
     ],

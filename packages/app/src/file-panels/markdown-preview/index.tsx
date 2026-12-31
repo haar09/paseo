@@ -1,3 +1,4 @@
+import { PreviewText } from "@/components/ui/text-input/preview-text";
 import { MarkdownOccurrenceContext } from "@/components/markdown/occurrence-context";
 import { MarkdownRenderer } from "@/components/markdown/renderer";
 import { resolveMarkdownFileDirectory } from "@/components/markdown/image-source";
@@ -7,7 +8,7 @@ import {
 } from "@/assistant-file-links";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { useMemo } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { parseMarkdownPreviewDocument } from "./document";
@@ -50,14 +51,10 @@ export function FileMarkdownPreview({
                 style={[styles.frontMatterRow, index > 0 && styles.frontMatterRowBorder]}
               >
                 <View style={styles.frontMatterKeyCell}>
-                  <Text selectable style={styles.frontMatterKey}>
-                    {row.key}
-                  </Text>
+                  <PreviewText style={styles.frontMatterKey}>{row.key}</PreviewText>
                 </View>
                 <View style={styles.frontMatterValueCell}>
-                  <Text selectable style={styles.frontMatterValue}>
-                    {row.value}
-                  </Text>
+                  <PreviewText style={styles.frontMatterValue}>{row.value}</PreviewText>
                 </View>
               </View>
             ))}

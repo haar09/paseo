@@ -1,10 +1,11 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { View, Text, ScrollView as RNScrollView } from "react-native";
+import { PreviewLine, PreviewLines } from "@/components/ui/preview-lines";
 import { ScrollView as GHScrollView } from "react-native-gesture-handler";
 import { StyleSheet } from "react-native-unistyles";
 import type { DiffLine } from "@/utils/tool-call-parsers";
-import { diffLinePrefix } from "@/utils/diff-highlight";
+import { diffLineCode, diffLinePrefix } from "@/utils/diff-highlight";
 import { syntaxTokenStyleFor } from "@/styles/syntax-token-styles";
 import { getCodeInsets } from "./code-insets";
 import { CODE_SURFACE_DATASET } from "@/styles/code-surface";
@@ -21,7 +22,7 @@ interface DiffViewerProps {
   fillAvailableHeight?: boolean;
 }
 
-function DiffLineRow({ line }: { line: DiffLine }) {
+function DiffLineRow({ line, index }: { line: DiffLine; index: number }) {
   const lineContainerStyle = React.useMemo(
     () => [
       styles.line,
@@ -54,17 +55,17 @@ function DiffLineRow({ line }: { line: DiffLine }) {
 
   if (line.tokens) {
     return (
-      <View style={lineContainerStyle}>
+      <PreviewLine index={index} style={lineContainerStyle}>
         <Text style={styles.lineText}>
           <Text style={prefixStyle}>{diffLinePrefix(line)}</Text>
           <DiffTokens tokens={line.tokens} lineType={line.type} />
         </Text>
-      </View>
+      </PreviewLine>
     );
   }
 
   return (
-    <View style={lineContainerStyle}>
+    <PreviewLine index={index} style={lineContainerStyle}>
       {line.segments ? (
         <Text style={styles.lineText}>
           <Text style={line.type === "add" ? styles.addText : styles.removeText}>
@@ -81,7 +82,7 @@ function DiffLineRow({ line }: { line: DiffLine }) {
       ) : (
         <Text style={plainLineTextStyle}>{line.content}</Text>
       )}
-    </View>
+    </PreviewLine>
   );
 }
 
@@ -166,8 +167,8 @@ export function DiffViewer({
 
   const lines = (
     <View style={styles.linesContainer} dataSet={CODE_SURFACE_DATASET}>
-      {keyedDiffLines.map(({ key, line }) => (
-        <DiffLineRow key={key} line={line} />
+      {keyedDiffLines.map(({ key, line }, index) => (
+        <DiffLineRow key={key} line={line} index={index} />
       ))}
     </View>
   );
@@ -184,9 +185,9 @@ export function DiffViewer({
   );
 
   // Capped tool details own vertical scrolling outside the diff.
-  if (!fillAvailableHeight) return horizontalScroll;
-
-  const content = (
+  const content = !fillAvailableHeight ? (
+    horizontalScroll
+  ) : (
     <SectionScrollView
       style={outerScrollStyle}
       contentContainerStyle={webVerticalContentStyle}
@@ -197,7 +198,11 @@ export function DiffViewer({
     </SectionScrollView>
   );
 
-  return content;
+  return (
+    <PreviewLines rows={diffLines} text={diffLineCode}>
+      {content}
+    </PreviewLines>
+  );
 }
 
 const styles = StyleSheet.create((theme) => {

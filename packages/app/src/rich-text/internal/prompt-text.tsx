@@ -1,7 +1,7 @@
 import { useMemo, type ReactElement, type ReactNode } from "react";
 import { Text } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
-import { AppearanceText } from "@/appearance/text";
+import { PreviewText } from "@/components/ui/text-input/preview-text";
 import { MESSAGE_TEXT_DATASET } from "@/constants/message-text";
 import type { PromptTextProps } from "../prompt/types";
 import { renderSent, type Paint } from "./presentation";
@@ -41,9 +41,9 @@ export function PromptTextView({
     [showsSourceRuns, prompt, source],
   );
   return (
-    <AppearanceText selectable style={style} testID={testID} dataSet={MESSAGE_TEXT_DATASET}>
+    <PreviewText style={style} testID={testID} dataSet={MESSAGE_TEXT_DATASET}>
       {content}
-    </AppearanceText>
+    </PreviewText>
   );
 }
 

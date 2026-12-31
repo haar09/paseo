@@ -1,9 +1,10 @@
 import { useMemo, type ReactNode } from "react";
 import { Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { PreviewText } from "@/components/ui/text-input/preview-text";
 import { StyleSheet } from "react-native-unistyles";
 
 import { ScrollView } from "./scroll-view";
-import { isWeb } from "@/constants/platform";
+import { isIOS, isWeb } from "@/constants/platform";
 import { CODE_SURFACE_DATASET } from "@/styles/code-surface";
 import { inlineUnistylesStyle } from "@/styles/unistyles-inline-style";
 
@@ -93,14 +94,20 @@ export function ScrollableCodeSurface({
     () => [styles.text, horizontal ? null : styles.wrapped, textStyle],
     [horizontal, textStyle],
   );
-  const codeContent =
-    typeof children === "string" ? (
+  let codeContent: ReactNode;
+  if (isIOS && selectable) {
+    codeContent = <PreviewText style={codeTextStyle}>{children}</PreviewText>;
+  } else if (typeof children === "string") {
+    codeContent = (
       <PlainCodeText text={children} selectable={selectable} textStyle={codeTextStyle} />
-    ) : (
+    );
+  } else {
+    codeContent = (
       <Text selectable={selectable} style={codeTextStyle} dataSet={CODE_SURFACE_DATASET}>
         {children}
       </Text>
     );
+  }
 
   return (
     <SurfaceCard

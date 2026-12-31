@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { View, Text, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { PreviewText } from "@/components/ui/text-input/preview-text";
 import * as Clipboard from "expo-clipboard";
 import { useTranslation } from "react-i18next";
 import type { HighlightToken } from "@getpaseo/highlight/themes";
@@ -9,7 +10,7 @@ import {
   blockCopyRoom,
 } from "@/components/markdown/block-copy-button";
 import { useIsCompactFormFactor } from "@/constants/layout";
-import { isWeb } from "@/constants/platform";
+import { isIOS, isWeb } from "@/constants/platform";
 import { useRevealsWithoutHover } from "@/hooks/hover-reveal";
 import { SPACING } from "@/styles/theme";
 import { syntaxTokenStyleFor } from "@/styles/syntax-token-styles";
@@ -20,6 +21,8 @@ import {
   markdownCopyDataSet,
   TRAILING_CODE_LINE_BREAKS,
 } from "@/assistant-selection-copy/markup";
+
+const CodeText = isIOS ? PreviewText : Text;
 
 interface HighlightedCodeBlockProps {
   code: string;
@@ -113,15 +116,9 @@ export const HighlightedCodeBlock = React.memo(function HighlightedCodeBlock({
       onPointerEnter={handlePointerEnter}
       onPointerLeave={handlePointerLeave}
     >
-      {keyedLines ? (
-        <Text style={innerTextStyle} dataSet={markdownCopyDataSet.code}>
-          {renderCodeSegments(keyedLines)}
-        </Text>
-      ) : (
-        <Text style={innerTextStyle} dataSet={markdownCopyDataSet.code}>
-          {renderedCode}
-        </Text>
-      )}
+      <CodeText style={innerTextStyle} dataSet={markdownCopyDataSet.code}>
+        {keyedLines ? renderCodeSegments(keyedLines) : renderedCode}
+      </CodeText>
       <BlockCopyButton
         onCopy={copyCode}
         visible={controlsVisible}

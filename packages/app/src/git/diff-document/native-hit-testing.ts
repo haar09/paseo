@@ -1,4 +1,4 @@
-import { hitTestDiffDocument } from "./hit-testing";
+import { hitTestDiffDocument, selectCellSource, selectedSourceText } from "./hit-testing";
 import type { DiffDocumentModel, DiffFileSection, DiffHit } from "./types";
 
 export function hitTestDiffBodyPoint(input: {
@@ -14,4 +14,9 @@ export function hitTestDiffBodyPoint(input: {
     documentY: input.file.bodyTop + input.locationY,
     horizontalOffset: input.horizontalOffset,
   });
+}
+
+export function nativeDiffLineText(model: DiffDocumentModel, hit: DiffHit | null): string | null {
+  if (hit?.kind !== "cell") return null;
+  return selectedSourceText(model, selectCellSource(model, hit.position));
 }
